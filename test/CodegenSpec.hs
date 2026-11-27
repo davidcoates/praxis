@@ -278,6 +278,12 @@ rec
     Cons (x, xs) -> f (x, foldr f (z, xs))
 
 rec
+  zip : forall ?v ?w a b | a : Drop, b : Drop. (?v List a, ?w List b) -> List (?v a, ?w b)
+  zip = cases
+    (Cons (x, xs), Cons (y, ys)) -> Cons ((x, y), zip (xs, ys))
+    _                            -> Nil ()
+
+rec
   consume : List I32 -> ()
   consume = cases
     Nil ()       -> ()
@@ -304,6 +310,9 @@ main () = do
   let xs = Cons (1, Cons (2, Cons (3, Nil ())))
   put_int (sum &xs)
   put_int (foldr (\(x, acc) -> x + acc) (0, &xs))
+  let ps = zip (&xs, &xs)
+  print &ps
+  drop ps
   let ys = map (\x -> x * 2) &xs
   put_int (sum &ys)
   put_int (length &ys)
@@ -317,7 +326,7 @@ main () = do
   put_int (read zs in sum zs + length zs)
   drop zs
   drop ws
-|] "" "6\n6\n12\n3\n4\n9\nCons (11, Nil ())\nCons (('a', 'a'), Nil ())\n12\n"
+|] "" "6\n6\nCons ((1, 1), Cons ((2, 2), Cons ((3, 3), Nil ())))\n12\n3\n4\n9\nCons (11, Nil ())\nCons (('a', 'a'), Nil ())\n12\n"
 
 
   program clang "globals" [r|

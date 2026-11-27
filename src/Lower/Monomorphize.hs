@@ -10,6 +10,8 @@ module Lower.Monomorphize
   ) where
 
 import           Check.Type.Instance (unapplyTypeCon)
+import           Check.Type.Solve    (normalize)
+import           Check.Type.State    (emptyTypeLocal)
 import           Common
 import           Introspect
 import           Lower.State
@@ -25,7 +27,7 @@ import qualified Data.Set            as Set
 
 import           Control.Lens        (makeLenses)
 import           Control.Monad       (forM, forM_)
-import           Control.Monad.State (StateT, runStateT)
+import           Control.Monad.State (StateT, evalStateT, runStateT)
 import           Control.Monad.Trans (lift)
 import           Data.List           (partition)
 
@@ -73,9 +75,10 @@ run term = case typeof (view value term) of
   _ -> error "Lower.Monomorphize.run: unexpected term type"
 
 -- | Apply a substitution over any term.
--- Replaces each TypeVar whose name appears in the substitution with the corresponding concrete type.
-applySubst :: IsTerm a => Substitution TypeCheck -> Annotated TypeCheck a -> Annotated TypeCheck a
-applySubst subst = sub (embedSub f)
+-- Replaces each TypeVar whose name appears in the substitution with the corresponding concrete type, then
+-- normalizes, so that a view substituted on to a Copy type is removed.
+applySubst :: IsTerm a => Substitution TypeCheck -> Annotated TypeCheck a -> MonoM (Annotated TypeCheck a)
+applySubst subst term = lift $ evalStateT (normalize (sub (embedSub f) term)) emptyTypeLocal
   where
     mapping = [ (n, ty) | (_ :< TypePatVar _ n, ty) <- subst ]
     f :: Annotated TypeCheck Type -> Maybe (Annotated TypeCheck Type)
@@ -198,10 +201,10 @@ specialize name subst = do
 -- | Produce a monomorphic DeclTermVar by substituting the specialization into a polymorphic definition.
 specializeDeclTerm :: Name -> Substitution TypeCheck -> Annotated TypeCheck DeclTerm -> MonoM (Annotated Lower Decl)
 specializeDeclTerm monoName subst (_ :< DeclTermVar _ qTy bodyExp) = do
-  let monoTy = fmap (\qt -> case view value qt of
-        Poly _ _ ty -> phantom (Mono (applySubst subst ty))
-        Mono ty     -> phantom (Mono ty)) qTy
-  monoBody <- monomorphizeExp (applySubst subst bodyExp)
+  monoTy <- forM qTy $ \qt -> case view value qt of
+    Poly _ _ ty -> phantom . Mono <$> applySubst subst ty
+    Mono ty     -> return (phantom (Mono ty))
+  monoBody <- applySubst subst bodyExp >>= monomorphizeExp
   monoQTy  <- traverse monomorphize monoTy
   return (phantom (DeclTerm (phantom (DeclTermVar monoName monoQTy monoBody))))
 
@@ -228,7 +231,7 @@ specializeDataType dataName subst = do
         return monoConName
 
       -- Apply type-variable substitution to the whole DeclTypeData body
-      let specData = applySubst subst' polyDecl
+      specData <- applySubst subst' polyDecl
 
       -- Build a type-rewriting function: TypeApply (TypeCon n) args -> TypeCon monoN
       -- Snapshot taken here, after registering all mono names for this data type and its

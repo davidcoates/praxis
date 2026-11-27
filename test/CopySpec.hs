@@ -23,6 +23,17 @@ copy x = (x, x)
 copy : forall a | ( a , a ) : Copy . a -> ( a , a ) = \ [a] x -> ( [a] x , [a] x )
 |]
 
+    describe "with a concrete component" $ do
+
+      let program = [r|
+copy : forall a | (I32, a) : Copy. a -> (a, a)
+copy x = (x, x)
+|]
+
+      it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+copy : forall a | ( I32 , a ) : Copy . a -> ( a , a ) = \ [a] x -> ( [a] x , [a] x )
+|]
+
 
   describe "redundant constraint" $ do
 

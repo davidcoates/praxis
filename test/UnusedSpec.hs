@@ -68,6 +68,34 @@ fst : forall &r a b . &r ( a , b ) -> &r a = \ ( [&r a] x , [&r b] hole ) -> [&r
 |]
 
 
+  describe "unused underscore (through view)" $ do
+
+    let program = trim [r|
+fst : forall ?v a b | ?v (a, b) : Drop. ?v (a, b) -> ?v a
+fst (x, _) = x
+|]
+
+    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+fst : forall ?v a b | ?v ( a , b ) : Drop . ?v ( a , b ) -> ?v a = \ ( [?v a] x , [?v b] hole ) -> [?v a] x
+|]
+
+
+  describe "unused underscore (disposable through recursive data type)" $ do
+
+    let program = trim [r|
+rec datatype List a = Nil () | Cons (a, List a)
+
+fst : forall a b | List b : Drop. (a, b) -> a
+fst (x, _) = x
+|]
+
+    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+rec
+  datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
+fst : forall a b | List b : Drop . ( a , b ) -> a = \ ( [a] x , [b] hole ) -> [a] x
+|]
+
+
   describe "unused read variable" $ do
 
     let program = trim [r|

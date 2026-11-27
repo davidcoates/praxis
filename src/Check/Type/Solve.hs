@@ -18,6 +18,7 @@ import           Stage
 import           Term
 
 import           Control.Applicative (liftA2)
+import           Control.Monad       (foldM)
 import           Control.Monad.Trans (lift)
 import           Data.List           (foldl', nub, partition, sort)
 import qualified Data.Map.Strict     as Map
@@ -373,32 +374,45 @@ tryDefault term@((src, _) :< _) = do
 --
 -- We also "expand" the assumptions, e.g. if there is an instance C t => D t, the the assumption D t should also include C t.
 
--- TODO handle references/views!
 assumeFromQType :: [Annotated TypeCheck TypePat] -> [Annotated TypeCheck TypeConstraint] -> TypeM ()
 assumeFromQType boundVars constraints = mapM_ assumeConstraint constraints where
 
   assumeConstraint :: Annotated TypeCheck TypeConstraint -> TypeM ()
-  assumeConstraint constraint = do
-    constraints <- normalize constraint >>= expandConstraint
-    typeSolveLocal . assumptions %= Set.union (Set.fromList constraints)
+  assumeConstraint constraint@((src, _) :< _) = do
+    constraint <- normalize constraint
+    let TypeIsInstance cls ty = view value constraint
+    env <- lift $ use (checkState . instanceEnv)
+    when (resolveInstance env Set.empty cls ty == Yes) $
+      lift $ throwAt TypeCheck src ("redundant constraint: " <> pretty constraint)
+    constraints <- expandConstraint Set.empty constraint
+    typeSolveLocal . assumptions %= Set.union constraints
 
-  expandConstraint :: Annotated TypeCheck TypeConstraint -> TypeM [Annotated TypeCheck TypeConstraint]
-  expandConstraint constraint@((src, _) :< _) = ((constraint:) <$>) $ case view value constraint of
-    TypeIsInstance cls ty -> case view value ty of
-      TypePair ty1 ty2 -> expandTypeConInstance cls (mkName "Pair") [ty1, ty2]
-      TypeFn ty1 ty2 -> expandTypeConInstance cls (mkName "Fn") [ty1, ty2]
-      TypeUnit -> expandTypeConInstance cls (mkName "Unit") []
-      TypeVar _ _ -> return []
-      TypeApplyOp op ty' | isRef op == Yes -> expandTypeConInstance cls (mkName "Ref") [ty']
-      TypeApplyOp _ _ -> return []
-      _ | Just (n, tys) <- unapplyTypeCon ty -> expandTypeConInstance cls n tys
+  -- | The constraint and those it implies, reading the instance rules backwards. A view variable distributes over the
+  -- implied constraints, since it is either a reference (an instance outright) or the identity.
+  expandConstraint :: Set (Annotated TypeCheck TypeConstraint) -> Annotated TypeCheck TypeConstraint -> TypeM (Set (Annotated TypeCheck TypeConstraint))
+  expandConstraint seen constraint
+    | constraint `Set.member` seen = return seen
+    | otherwise = do
+        let TypeIsInstance cls ty = view value constraint
+            (op, ty') = splitTypeOp ty
+        implied <- case isRef op of
+          Yes -> return []
+          _   -> instanceConditions cls ty'
+        implied <- traverse (\(a :< TypeIsInstance cls' t) -> normalize (a :< TypeIsInstance cls' (phantom (TypeApplyOp op t)))) implied
+        foldM expandConstraint (Set.insert constraint seen) implied
+
+  -- | The constraints which must hold for the type to be an instance (none for a variable, or if there is no instance,
+  -- which may yet be satisfied at the call site).
+  instanceConditions :: TypeInstance -> Annotated TypeCheck Type -> TypeM [Annotated TypeCheck TypeConstraint]
+  instanceConditions cls ty = case view value ty of
+    TypePair ty1 ty2 -> conditions (mkName "Pair") [ty1, ty2]
+    TypeFn ty1 ty2   -> conditions (mkName "Fn") [ty1, ty2]
+    TypeUnit         -> conditions (mkName "Unit") []
+    _ | Just (n, tys) <- unapplyTypeCon ty -> conditions n tys
+    _                -> return []
     where
-      expandTypeConInstance :: TypeInstance -> Name -> [Annotated TypeCheck Type] -> TypeM [Annotated TypeCheck TypeConstraint]
-      expandTypeConInstance cls name args = do
-        l <- lift $ use (checkState . instanceEnv)
-        let Just instances = Map.lookup name l
-        case Map.lookup cls instances of
-          Just resolver -> case resolver args of
-            (_, IsInstance)          -> lift $ throwAt TypeCheck src ("redundant constraint: " <> pretty constraint)
-            (_, IsInstanceOnlyIf cs) -> concat <$> traverse expandConstraint cs
-          _ -> return [] -- Note: The instance may be satisfied later (at the call site)
+      conditions name args = do
+        env <- lift $ use (checkState . instanceEnv)
+        return $ case Map.lookup name env >>= Map.lookup cls of
+          Just resolver | (_, IsInstanceOnlyIf cs) <- resolver args -> cs
+          _                                                      -> []

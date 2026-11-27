@@ -302,7 +302,7 @@ normalize (a :< x) = case typeof x of
       case op of
         (_ :< TypeIdentityOp) -> return ty
         _ -> case ty of
-          (_ :< TypeApplyOp op' ty') -> return $ (a :< TypeApplyOp (contractTypeOps (Set.fromList [op, op'])) ty')
+          (_ :< TypeApplyOp op' ty') -> return $ (a :< TypeApplyOp (contractTypeOps (expandTypeOps op `Set.union` expandTypeOps op')) ty')
           _ -> do
             affine <- isAffine ty
             case affine of

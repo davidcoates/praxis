@@ -161,6 +161,7 @@ instance IsTerm DataCon where
     ParseT     -> trivial
     KindCheckT -> trivial
     TypeCheckT -> f
+    LowerT     -> pure
   recurseTerm f = \case
     DataCon n t -> DataCon n <$> f t
 
@@ -196,6 +197,7 @@ instance IsTerm DeclType where
     ParseT     -> trivial
     KindCheckT -> f
     TypeCheckT -> trivial
+    LowerT     -> trivial
   recurseTerm f = \case
     DeclTypeData m n t as      -> DeclTypeData m n <$> traverse f t <*> traverse f as
     DeclTypeDataSugar m n t as -> DeclTypeDataSugar m n <$> traverse f t <*> traverse f as
@@ -215,6 +217,7 @@ instance IsTerm Exp where
     ParseT     -> trivial
     KindCheckT -> trivial
     TypeCheckT -> f
+    LowerT     -> pure
   recurseTerm f = \case
     Apply a b       -> Apply <$> f a <*> f b
     Case a as       -> Case <$> f a <*> pairs f as
@@ -247,6 +250,7 @@ instance IsTerm Pat where
     ParseT     -> trivial
     KindCheckT -> trivial
     TypeCheckT -> f
+    LowerT     -> pure
   recurseTerm f = \case
     PatAt n a   -> PatAt n <$> f a
     PatData n p -> PatData n <$> f p
@@ -307,6 +311,7 @@ instance IsTerm Type where
     ParseT     -> trivial
     KindCheckT -> f
     TypeCheckT -> trivial
+    LowerT     -> trivial
   recurseTerm f = \case
     TypeApply a b   -> TypeApply <$> f a <*> f b
     TypeApplyOp a b -> TypeApplyOp <$> f a <*> f b
@@ -327,6 +332,7 @@ instance IsTerm TypePat where
     ParseT     -> trivial
     KindCheckT -> f
     TypeCheckT -> trivial
+    LowerT     -> trivial
   recurseTerm _ = \case
     TypePatVar f n -> pure (TypePatVar f n)
 

@@ -77,7 +77,7 @@ body inbuilt argTy retTy a = case inbuilt of
         (_ :< TypeFn _ cTy) = fTy
     (f, g) <- unpair a
     impl <- composeImpl fTy gTy aTy bTy cTy
-    makeClosure impl [(fTy, f), (gTy, g)]
+    makeClosure impl aTy [(fTy, f), (gTy, g)]
 
   InbuiltNewArray -> do
     -- (USize, () -> a) -> Array a

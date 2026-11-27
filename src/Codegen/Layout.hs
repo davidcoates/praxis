@@ -456,11 +456,12 @@ closureLayout caps = Struct (closureHeader ++ caps)
 
 -- | The code of a closure over a known function: unpacks (copies of) the captures from the environment and calls
 -- the function with the uncurried argument.
-thunk :: Known -> [Type'] -> Builder String
-thunk k capTys = do
+thunk :: Known -> Type' -> [Type'] -> Builder String
+thunk k closureArg capTys = do
   canon <- mapM canonType capTys
   cached thunks (knownSym k, canon) ("thunk " ++ knownSym k) $ \name -> do
-    argTy <- lowerType (knownArg k)
+    argTy <- lowerType closureArg
+    fullTy <- lowerType (knownArg k)
     retTy <- lowerType (knownRet k)
     capLTys <- mapM lowerType capTys
     let layout = closureLayout capLTys
@@ -470,9 +471,8 @@ thunk k capTys = do
         _  -> do
           caps <- forM (zip [0..] capTys) $ \(i, t) -> loadField layout env (3 + i) >>= copyValue t
           tuple <- nestValues caps
-          let Op tupleTy _ = tuple
-          p <- instr (Struct [tupleTy, argTy]) (InsertValue (undef (Struct [tupleTy, argTy])) tuple [0])
-          instr (Struct [tupleTy, argTy]) (InsertValue p x [1])
+          p <- instr fullTy (InsertValue (undef fullTy) tuple [0])
+          instr fullTy (InsertValue p x [1])
       r <- instr retTy (Call retTy (global (knownSym k)) [arg])
       terminate (Ret r)
 
@@ -502,13 +502,14 @@ dropEnv capTys = do
         terminate RetVoid
     return (global name)
 
--- | Allocate a closure over a known function, moving the captured values in to it.
-makeClosure :: Known -> [(Type', Operand)] -> Builder Operand
-makeClosure k caps = do
+-- | Allocate a closure over a known function, moving the captured values in to it. The type is the closure's
+-- argument.
+makeClosure :: Known -> Type' -> [(Type', Operand)] -> Builder Operand
+makeClosure k closureArg caps = do
   let capTys = map fst caps
   capLTys <- mapM lowerType capTys
   let layout = closureLayout capLTys
-  th <- thunk k capTys
+  th <- thunk k closureArg capTys
   de <- dropEnv capTys
   obj <- runtimeCall "praxis_alloc" Ptr [intConst i64 (toInteger (sizeOf layout))]
   let fields = [intConst i64 1, global th, de] ++ map snd caps
@@ -521,7 +522,7 @@ makeClosure k caps = do
 staticClosure :: Known -> Builder Operand
 staticClosure k = do
   name <- cached statics (knownSym k) ("closure " ++ knownSym k) $ \name -> do
-    th <- thunk k []
+    th <- thunk k (knownArg k) []
     addGlobal (GlobalVar name (Struct closureHeader) (StructC [intConst i64 0, global th, null]) False)
   return (global name)
 

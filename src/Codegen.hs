@@ -184,12 +184,12 @@ genExp env ((_, ty) :< exp) = case exp of
 
   Apply f arg -> genApply env ty f arg
 
-  Closure caps (_ :< Var f) -> do
+  Closure caps (_ :< Var f) | (_ :< TypeFn arg _) <- ty -> do
     k <- lookupKnown f
     vals <- forM caps $ \(name, qTy) -> case Map.lookup name env of
       Just v  -> return (captureType qTy, v)
       Nothing -> codegenError ("unknown captured variable " ++ nameString name)
-    makeClosure k vals
+    makeClosure k arg vals
 
   Closure _ _ -> codegenError "closure over a non-function"
 

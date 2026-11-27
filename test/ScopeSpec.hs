@@ -52,7 +52,7 @@ datatype Foo ?a &a = Foo &a
 datatype Foo !a = Foo a
 |]
 
-    it "does not check" $ runPretty (check ProgramT program) `shouldReturn` "kind check error at 1:23: type variable a has the wrong flavor"
+    it "does not check" $ runPretty (check ProgramT program) `shouldReturn` "kind check error at 1:23: type variable a is bound as !a"
 
 
   describe "type redeclaration" $ do

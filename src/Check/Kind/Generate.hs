@@ -77,8 +77,10 @@ lookupVar src flavor name = do
   case entry of
     Just (flavor', kind)
       | flavor == flavor' -> return (rename, kind)
-      | otherwise         -> lift $ throwAt KindCheck src $ "type variable " <> pretty name <> " has the wrong flavor"
+      | otherwise         -> lift $ throwAt KindCheck src $ "type variable " <> pretty (var flavor) <> " is bound as " <> pretty (var flavor')
     Nothing -> lift $ throwAt KindCheck src $ "type variable " <> pretty name <> " is not in scope"
+  where
+    var flavor = unsourced (TypeVar flavor name) :: Annotated Parse Type
 
 checkDistinct :: Maybe Source -> [Annotated s TypePat] -> KindM ()
 checkDistinct src typePats = do

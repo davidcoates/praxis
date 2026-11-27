@@ -278,7 +278,7 @@ spanMaybe :: (a -> Maybe b) -> [a] -> ([b], [a])
 spanMaybe _ [] = ([], [])
 spanMaybe f (x:xs) = case f x of
   Just y  -> let (ys', xs') = spanMaybe f xs in (y:ys', xs')
-  Nothing -> ([], xs)
+  Nothing -> ([], x:xs)
 
 coalesceDeclRecs :: [Annotated s DeclRec] -> Praxis [Annotated s DeclRec]
 coalesceDeclRecs [] = return []

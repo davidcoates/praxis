@@ -84,6 +84,26 @@ foo = do
     it "does not parse" $ runPretty (check ProgramT program) `shouldReturn` "parse error at 3:3: do block must end in an expression"
 
 
+  describe "declaration after term declarations" $ do
+
+    let program = [r|
+x = 1
+datatype Box a = Box a
+rec
+  f : I32 -> I32
+  f n = n
+  datatype List a = Nil () | Cons (a, List a)
+|]
+
+    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+x = 1
+datatype unboxed Box a = Box a
+rec
+  f : I32 -> I32 = \ n -> n
+  datatype boxed List a = Nil ( ) | Cons ( a , List a )
+|]
+
+
   describe "mixfix operators" $ do
 
     let program = [r|

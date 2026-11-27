@@ -278,7 +278,7 @@ rec
     Cons (x, xs) -> f (x, foldr f (z, xs))
 
 rec
-  zip : forall ?v ?w a b | a : Drop, b : Drop. (?v List a, ?w List b) -> List (?v a, ?w b)
+  zip : forall ?v ?w a b | ?v List a : Drop, ?w List b : Drop. (?v List a, ?w List b) -> List (?v a, ?w b)
   zip = cases
     (Cons (x, xs), Cons (y, ys)) -> Cons ((x, y), zip (xs, ys))
     _                            -> Nil ()

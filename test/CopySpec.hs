@@ -35,6 +35,17 @@ f x = x
 type check error at 2:16: redundant constraint: I32 : Copy
 |]
 
+    describe "on a reference" $ do
+
+      let program = [r|
+f : forall &r a | &r a : Copy. &r a -> &r a
+f x = x
+|]
+
+      it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+type check error at 2:19: redundant constraint: &r a : Copy
+|]
+
 
   describe "reference views" $ do
 
@@ -61,6 +72,17 @@ f x = (x, x)
 
       it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
 f : forall ?r a | a : Copy . a -> ( a , a ) = \ [a] x -> ( [a] x , [a] x )
+|]
+
+    describe "can be copied if the view can be copied" $ do
+
+      let program = [r|
+f : forall ?r a | ?r a : Copy . ?r a -> (?r a, ?r a)
+f x = (x, x)
+|]
+
+      it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+f : forall ?r a | ?r a : Copy . ?r a -> ( ?r a , ?r a ) = \ [?r a] x -> ( [?r a] x , [?r a] x )
 |]
 
     describe "can not be copied if the underlying type can not be copied" $ do

@@ -389,6 +389,8 @@ assumeFromQType boundVars constraints = mapM_ assumeConstraint constraints where
       TypeFn ty1 ty2 -> expandTypeConInstance cls (mkName "Fn") [ty1, ty2]
       TypeUnit -> expandTypeConInstance cls (mkName "Unit") []
       TypeVar _ _ -> return []
+      TypeApplyOp op ty' | isRef op == Yes -> expandTypeConInstance cls (mkName "Ref") [ty']
+      TypeApplyOp _ _ -> return []
       _ | Just (n, tys) <- unapplyTypeCon ty -> expandTypeConInstance cls n tys
     where
       expandTypeConInstance :: TypeInstance -> Name -> [Annotated TypeCheck Type] -> TypeM [Annotated TypeCheck TypeConstraint]

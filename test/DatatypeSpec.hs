@@ -18,11 +18,11 @@ spec = do
 datatype Either a b = Left a | Right b
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype unboxed Either a b = Left a | Right b
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype unboxed Either a b = [forall a b . a -> Either a b] Left a | [forall a b . b -> Either a b] Right b
 |]
 
@@ -44,13 +44,13 @@ id_fun : forall a. () -> Fun a a
 id_fun () = Fun (\x -> x)
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype unboxed Fun a b = Fun ( a -> b )
 unbox_fun : forall a b . Fun a b -> a -> b = \ Fun f -> \ x -> f x
 id_fun : forall a . ( ) -> Fun a a = \ ( ) -> Fun ( \ x -> x )
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype unboxed Fun a b = [forall a b . ( a -> b ) -> Fun a b] Fun ( a -> b )
 unbox_fun : forall a b . Fun a b -> a -> b = \ [Fun a b] Fun [a -> b] f -> closure [ f ] \ [a] x -> [a -> b] f [a] x
 id_fun : forall a . ( ) -> Fun a a = \ [( )] ( ) -> [( a -> a ) -> Fun a a] Fun ( \ [a] x -> [a] x )
@@ -65,7 +65,7 @@ id_fun : forall a . ( ) -> Fun a a = \ [( )] ( ) -> [( a -> a ) -> Fun a a] Fun 
 datatype unboxed Unboxed a = Unboxed a
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype unboxed Unboxed a = [forall a . a -> Unboxed a] Unboxed a
 |]
 
@@ -76,7 +76,7 @@ datatype unboxed Unboxed a = [forall a . a -> Unboxed a] Unboxed a
 datatype boxed Boxed a = Boxed a
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed Boxed a = [forall a . a -> Boxed a] Boxed a
 |]
 
@@ -89,8 +89,8 @@ f : forall a. Boxed a -> ()
 f Boxed = ()
 |]
 
-      it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
-type check error at 5:3: missing argument in constructor pattern Boxed
+      it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+type check error at <program>:5:3: missing argument in constructor pattern Boxed
 |]
 
 
@@ -100,8 +100,8 @@ type check error at 5:3: missing argument in constructor pattern Boxed
 datatype List a = Nil () | Cons (a, List a)
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
-kind check error at 2:37: type List is not in scope
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+kind check error at <program>:2:37: type List is not in scope
 |]
 
 
@@ -123,7 +123,7 @@ rec
     Cons (x, xs) -> x + sum xs
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 rec
   datatype boxed List a = Nil ( ) | Cons ( a , List a )
 rec
@@ -136,7 +136,7 @@ rec
     Cons ( x , xs ) -> add ( x , sum xs )
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 rec
   datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
 rec

@@ -61,7 +61,7 @@ instance Alternative Parser where
 run :: Maybe Source -> Parser (Annotated Initial Exp) -> Toks -> Praxis (Annotated Initial Exp)
 run src exp ts = case runParser (exp <* eof) ts of
   Result [] (t:_)                -> throwAt Parse (view source t) ("unexpected " <> pretty t)
-  Result [] []                   -> throwAt Parse ((\s -> Source (end s) (end s)) <$> src) ("unexpected end of expression" :: String)
+  Result [] []                   -> throwAt Parse ((\s -> s { start = end s }) <$> src) ("unexpected end of expression" :: String)
   Result [(a, [])] _             -> return a
   Result ((a, _) : (b, _) : _) _ -> throwAt Parse src ("ambiguous expression, could be " <> pretty a <> " or " <> pretty b)
 

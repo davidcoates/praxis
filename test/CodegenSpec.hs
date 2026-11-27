@@ -46,7 +46,7 @@ compileAndRun program input = do
   out <- tempFile "prog"
   result <- runWithPrelude $ do
     flags . silent .= True
-    program <- lower ProgramT program
+    program <- lower ProgramT "<program>" program
     m <- Codegen.run program
     Codegen.compile m out False
   case result of
@@ -63,7 +63,7 @@ interpret program input = do
   inPath <- tempFile "in"
   outPath <- tempFile "out"
   writeFile inPath input
-  result <- redirect inPath outPath $ runWithPrelude (eval ProgramT program >> runMain)
+  result <- redirect inPath outPath $ runWithPrelude (eval ProgramT "<program>" program >> runMain)
   case result of
     Left err -> return err
     Right () -> readFile outPath

@@ -28,10 +28,10 @@ spec = do
         ]
 
     forM_ overflows $ \(number, ty) -> do
-      it (number ++ " overflows " ++ ty) $ runPretty (check ProgramT ("x = " ++ number ++ " : " ++ ty)) `shouldReturn` trim [r|
+      it (number ++ " overflows " ++ ty) $ runPretty (check ProgramT "<program>" ("x = " ++ number ++ " : " ++ ty)) `shouldReturn` trim [r|
 type check error: unable to satisfy: integral |] <> ty <> " over " <> number <> [r|
-  | primary cause: integer literal |] <> number <> [r| at 1:5
-  | secondary cause: signature |] ++ ty ++ " at 1:5"
+  | primary cause: integer literal |] <> number <> [r| at <program>:1:5
+  | secondary cause: signature |] ++ ty ++ " at <program>:1:5"
 
     let
       underflows =
@@ -46,7 +46,7 @@ type check error: unable to satisfy: integral |] <> ty <> " over " <> number <> 
         ]
 
     forM_ underflows $ \(number, ty) -> do
-      it (number ++ " underflows " ++ ty) $ runPretty (check ProgramT ("x = " ++ number ++ " : " ++ ty)) `shouldReturn` trim [r|
+      it (number ++ " underflows " ++ ty) $ runPretty (check ProgramT "<program>" ("x = " ++ number ++ " : " ++ ty)) `shouldReturn` trim [r|
 type check error: unable to satisfy: integral |] <> ty <> " over " <> number <> [r|
-  | primary cause: integer literal |] <> number <> [r| at 1:5
-  | secondary cause: signature |] ++ ty ++ " at 1:5"
+  | primary cause: integer literal |] <> number <> [r| at <program>:1:5
+  | secondary cause: signature |] ++ ty ++ " at <program>:1:5"

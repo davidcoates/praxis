@@ -19,11 +19,11 @@ fst : forall a b. (a, b) -> a
 fst (x, y) = x
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 fst : forall a b . ( a , b ) -> a = \ ( x , y ) -> x
 |]
 
-    it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` "type check error at 2:5: variable y is not used"
+    it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` "type check error at <program>:2:5: variable y is not used"
 
 
   describe "unused underscore" $ do
@@ -33,11 +33,11 @@ fst : forall a b | b : Drop. (a, b) -> a
 fst (x, _) = x
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 fst : forall a b | b : Drop . ( a , b ) -> a = \ ( x , _ ) -> x
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 fst : forall a b | b : Drop . ( a , b ) -> a = \ ( [a] x , [b] hole ) -> [a] x
 |]
 
@@ -49,10 +49,10 @@ fst : forall a b. (a, b) -> a
 fst (x, _) = x
 |]
 
-    it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 type check error: unable to satisfy: b : Drop
-  | primary cause: discarded by hole pattern at 2:9
-  | secondary cause: function fst with signature forall a b . ( a , b ) -> a at 1:1
+  | primary cause: discarded by hole pattern at <program>:2:9
+  | secondary cause: function fst with signature forall a b. (a, b) -> a at <program>:1:1
 |]
 
 
@@ -63,7 +63,7 @@ fst : forall &r a b. &r (a, b) -> &r a
 fst (x, _) = x
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 fst : forall &r a b . &r ( a , b ) -> &r a = \ ( [&r a] x , [&r b] hole ) -> [&r a] x
 |]
 
@@ -75,7 +75,7 @@ fst : forall ?v a b | ?v (a, b) : Drop. ?v (a, b) -> ?v a
 fst (x, _) = x
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 fst : forall ?v a b | ?v ( a , b ) : Drop . ?v ( a , b ) -> ?v a = \ ( [?v a] x , [?v b] hole ) -> [?v a] x
 |]
 
@@ -89,7 +89,7 @@ fst : forall a b | List b : Drop. (a, b) -> a
 fst (x, _) = x
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 rec
   datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
 fst : forall a b | List b : Drop . ( a , b ) -> a = \ ( [a] x , [b] hole ) -> [a] x
@@ -103,11 +103,11 @@ fst : forall a b. (a, b) -> a
 fst (x, y) = read y in x
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 fst : forall a b . ( a , b ) -> a = \ ( x , y ) -> read y in x
 |]
 
-    it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` "type check error at 2:14: variable y is not used in read"
+    it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` "type check error at <program>:2:14: variable y is not used in read"
 
 
   describe "read only variable" $ do
@@ -117,11 +117,11 @@ fst : forall a b | b : Drop. (a, b) -> a
 fst (x, y) = read y in x defer y
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 fst : forall a b | b : Drop . ( a , b ) -> a = \ ( x , y ) -> read y in x defer y
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 fst : forall a b | b : Drop . ( a , b ) -> a = \ ( [a] x , [b] y ) -> read y in [a] [a] x defer [&'l0 b] y
 |]
 
@@ -133,10 +133,10 @@ fst : forall a b. (a, b) -> a
 fst (x, y) = read y in x defer y
 |]
 
-    it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 type check error: unable to satisfy: b : Drop
-  | primary cause: variable y is not consumed at 2:5
-  | secondary cause: function fst with signature forall a b . ( a , b ) -> a at 1:1
+  | primary cause: variable y is not consumed at <program>:2:5
+  | secondary cause: function fst with signature forall a b. (a, b) -> a at <program>:1:1
 |]
 
 
@@ -146,11 +146,11 @@ type check error: unable to satisfy: b : Drop
 forall a b. a
 |]
 
-    it "parses" $ runPretty (parse QTypeT ty) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse QTypeT "<type>" ty) `shouldReturn` trim [r|
 forall a b . a
 |]
 
-    it "does not type check" $ runPretty (check QTypeT ty) `shouldReturn` trim [r|
+    it "does not type check" $ runPretty (check QTypeT "<type>" ty) `shouldReturn` trim [r|
 kind check error: unsolved constraint: plain ^k0
-  | primary cause: type pattern [^k0] a at 1:8
+  | primary cause: type pattern a at <type>:1:8
 |]

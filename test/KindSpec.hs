@@ -22,7 +22,7 @@ datatype Foo ?v a = Foo ?v a
 datatype Bar &v a = Bar (Foo &v a)
   |]
 
-      it "kind checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+      it "kind checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype unboxed Foo ?v a = [forall ?v a . ?v a -> Foo ?v a] Foo ?v a
 datatype unboxed Bar &v a = [forall &v a . Foo &v a -> Bar &v a] Bar Foo &v a
 |]
@@ -36,10 +36,21 @@ datatype Foo &v a = Foo &v a
 datatype Bar ?v a = Bar (Foo ?v a)
   |]
 
-      it "does not kind check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+      it "does not kind check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 kind check error: unable to satisfy: View <: Ref
-  | primary cause: type application [Ref -> Type -> Type] Foo ($) [View] ?v at 3:26
+  | primary cause: type application Foo ?v at <program>:3:26
   | secondary causes:
-  | - data type Foo with argument(s) [Ref] &v, [Type] a at 1:1
-  | - type operator application [Ref] &v (★) [Type] a at 1:25
+  | - data type Foo with argument(s) &v, a at <program>:1:1
+  | - type operator application &v a at <program>:1:25
+|]
+
+
+  describe "type operator set with a non-operator" $ do
+
+    let ty = trim [r|
+forall &r. {&r, I32} I32 -> ()
+|]
+
+    it "does not kind check" $ runPretty (check QTypeT "<type>" ty) `shouldReturn` trim [r|
+kind check error at <type>:1:17: type I32 is in a type operator set but is not a type operator
 |]

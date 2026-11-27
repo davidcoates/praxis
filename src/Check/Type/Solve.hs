@@ -394,7 +394,7 @@ assumeFromQType boundVars constraints = mapM_ assumeConstraint constraints where
     let TypeIsInstance cls ty = view value constraint
     env <- lift $ use (checkState . instanceEnv)
     when (resolveInstance env Set.empty cls ty == Yes) $
-      lift $ throwAt TypeCheck src ("redundant constraint: " <> pretty constraint)
+      lift $ throwAt TypeCheck src ("redundant constraint: " <> written constraint)
     constraints <- expandConstraint Set.empty constraint
     typeSolveLocal . assumptions %= Set.union constraints
 

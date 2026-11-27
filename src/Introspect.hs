@@ -365,8 +365,8 @@ instance IsTerm (Requirement TypeConstraint) where
     ParseT     -> trivial
     KindCheckT -> trivial
     TypeCheckT -> \case
-      TypeReasonApply a b              -> TypeReasonApply <$> f a <*> f b
-      TypeReasonBind p e               -> TypeReasonBind <$> f p <*> f e
+      TypeReasonApply e                -> TypeReasonApply <$> f e
+      TypeReasonBind b                 -> TypeReasonBind <$> f b
       TypeReasonCaptured n             -> pure (TypeReasonCaptured n)
       TypeReasonCaseCongruence         -> pure TypeReasonCaseCongruence
       TypeReasonConstructor n          -> pure (TypeReasonConstructor n)
@@ -396,8 +396,8 @@ instance IsTerm (Requirement KindConstraint) where
       KindReasonData n a        -> KindReasonData n <$> traverse f a
       KindReasonDataCon c       -> KindReasonDataCon <$> f c
       KindReasonQType t         -> KindReasonQType <$> f t
-      KindReasonTypeApply a b   -> KindReasonTypeApply <$> f a <*> f b
-      KindReasonTypeApplyOp a b -> KindReasonTypeApplyOp <$> f a <*> f b
+      KindReasonTypeApply t     -> KindReasonTypeApply <$> f t
+      KindReasonTypeApplyOp t   -> KindReasonTypeApplyOp <$> f t
       KindReasonType t          -> KindReasonType <$> f t
       KindReasonTypePat t       -> KindReasonTypePat <$> f t
     TypeCheckT -> trivial

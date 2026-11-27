@@ -154,6 +154,7 @@ syntax = \case
   -- | Operators
   OpRulesT        -> opRules
   -- | T0
+  BindT           -> bind
   DataConT        -> dataCon
   DeclT           -> decl
   DeclRecT        -> declRec

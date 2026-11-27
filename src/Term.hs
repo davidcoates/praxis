@@ -46,6 +46,7 @@ module Term
   , source
   , annotation
   , unsourced
+  , written
 
   , isTypeOp
   ) where
@@ -296,9 +297,14 @@ annotation = tag . second
 unsourced :: (Annotation s a ~ ()) => (a s) -> Annotated s a
 unsourced x = (Nothing, ()) :< x
 
+written :: Annotated s a -> Colored String
+written x = case view source x of
+  Just src -> pretty (spanned src ++ if line (end src) > line (start src) then " …" else "")
+  Nothing  -> error "written: term has no source"
+
 data TypeReason
-  = TypeReasonApply (Annotated TypeCheck Exp) (Annotated TypeCheck Exp)
-  | TypeReasonBind (Annotated TypeCheck Pat) (Annotated TypeCheck Exp)
+  = TypeReasonApply (Annotated TypeCheck Exp)
+  | TypeReasonBind (Annotated TypeCheck Bind)
   | TypeReasonCaptured Name
   | TypeReasonCaseCongruence
   | TypeReasonConstructor Name
@@ -322,8 +328,8 @@ data KindReason
   = KindReasonData Name [Annotated KindCheck TypePat]
   | KindReasonDataCon (Annotated KindCheck DataCon)
   | KindReasonQType (Annotated KindCheck QType)
-  | KindReasonTypeApply (Annotated KindCheck Type) (Annotated KindCheck Type)
-  | KindReasonTypeApplyOp (Annotated KindCheck Type) (Annotated KindCheck Type)
+  | KindReasonTypeApply (Annotated KindCheck Type)
+  | KindReasonTypeApplyOp (Annotated KindCheck Type)
   | KindReasonType (Annotated KindCheck Type)
   | KindReasonTypePat (Annotated KindCheck TypePat)
   deriving (Eq, Ord)

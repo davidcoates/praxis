@@ -32,12 +32,12 @@ spec = do
 
     forM_ expressions $ \(a, b) -> do
       it (show a ++ " parses like " ++ show b) $ do
-        x <- runPretty (parse ExpT a)
-        y <- runPretty (parse ExpT b)
+        x <- runPretty (parse ExpT "<expression>" a)
+        y <- runPretty (parse ExpT "<expression>" b)
         x `shouldBe` y
       it (show a ++ " parses idempotently") $ do
-        x <- runPretty (parse ExpT a)
-        y <- runPretty (parse ExpT x)
+        x <- runPretty (parse ExpT "<expression>" a)
+        y <- runPretty (parse ExpT "<expression>" x)
         x `shouldBe` y
 
 
@@ -54,8 +54,8 @@ spec = do
 
     forM_ types $ \(a, b) -> do
       it (show a ++ " parses like " ++ show b) $ do
-        a <- runPretty (parse QTypeT a)
-        b <- runPretty (parse QTypeT b)
+        a <- runPretty (parse QTypeT "<type>" a)
+        b <- runPretty (parse QTypeT "<type>" b)
         a `shouldBe` b
 
     let types =
@@ -69,8 +69,8 @@ spec = do
 
     forM_ types $ \t -> do
       it (show t ++ " is not valid") $ do
-        t' <- runPretty (check QTypeT t)
-        t' `shouldBe` "kind check error at 1:1: type variables are not distinct"
+        t' <- runPretty (check QTypeT "<type>" t)
+        t' `shouldBe` "kind check error at <type>:1:1: type variables are not distinct"
 
 
   describe "do not ending in expression" $ do
@@ -81,7 +81,7 @@ foo = do
   let y = 1
 |]
 
-    it "does not parse" $ runPretty (check ProgramT program) `shouldReturn` "parse error at 3:3: do block must end in an expression"
+    it "does not parse" $ runPretty (check ProgramT "<program>" program) `shouldReturn` "parse error at <program>:3:3: do block must end in an expression"
 
 
   describe "declaration after term declarations" $ do
@@ -95,7 +95,7 @@ rec
   datatype List a = Nil () | Cons (a, List a)
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 x = 1
 datatype unboxed Box a = Box a
 rec
@@ -125,7 +125,7 @@ operator (_ <?> _ <:> _) = ifthenelse where
   precedence below (_ <-> _)
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 implies : ( Bool , Bool ) -> Bool = \ ( a , b ) -> or ( b , not a )
 iff : ( Bool , Bool ) -> Bool = \ ( a , b ) -> or ( and ( a , b ) , and ( not a , not b ) )
 ifthenelse : ( Bool , I32 , I32 ) -> I32 = \ ( c , a , b ) -> if c then a else b
@@ -146,8 +146,8 @@ operator (_ <?> _ <:> _) = h where
 x = 1 <?> 2 <:> 3
 |]
 
-      it "does not parse" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
-parse error at 8:5: ambiguous expression, could be g ( 1 , f ( 2 , 3 ) ) or h ( 1 , 2 , 3 )
+      it "does not parse" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
+parse error at <program>:8:5: ambiguous expression, could be g ( 1 , f ( 2 , 3 ) ) or h ( 1 , 2 , 3 )
 |]
 
 
@@ -158,11 +158,11 @@ x =
 y = 5
 |]
 
-    it "does not parse" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
-parse error at 2:1: expected expression but found ';'
+    it "does not parse" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
+parse error at <program>:2:1: expected expression but found ';'
 |]
 
-    it "does not parse" $ runPretty (parse ProgramT "") `shouldReturn` trim [r|
+    it "does not parse" $ runPretty (parse ProgramT "<program>" "") `shouldReturn` trim [r|
 parse error: expected program but found EOF
 |]
 
@@ -173,18 +173,18 @@ x = case 1 of
   0 ->
 |]
 
-      it "does not parse" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
-parse error at 2:7: expected expression but found '}'
+      it "does not parse" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
+parse error at <program>:2:7: expected expression but found '}'
 |]
 
     describe "in an operator expression" $ do
 
-      it "does not parse" $ runPretty (parse ProgramT "x = 1 + * 2") `shouldReturn` trim [r|
-parse error at 1:9: unexpected *
+      it "does not parse" $ runPretty (parse ProgramT "<program>" "x = 1 + * 2") `shouldReturn` trim [r|
+parse error at <program>:1:9: unexpected *
 |]
 
-      it "does not parse" $ runPretty (parse ProgramT "x = 1 +") `shouldReturn` trim [r|
-parse error at 1:8: unexpected end of expression
+      it "does not parse" $ runPretty (parse ProgramT "<program>" "x = 1 +") `shouldReturn` trim [r|
+parse error at <program>:1:8: unexpected end of expression
 |]
 
 
@@ -192,6 +192,6 @@ parse error at 1:8: unexpected end of expression
 
     let program = trim [r|x = "🟧" 🟧|]
 
-    it "does not parse" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
-parse error at 1:10: expected token but found '🟧'
+    it "does not parse" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
+parse error at <program>:1:10: expected token but found '🟧'
 |]

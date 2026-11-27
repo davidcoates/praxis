@@ -21,7 +21,7 @@ color_to_char color = case color of
   Blue  -> 'B'
 |]
 
-  it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+  it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 enum Color = Red | Green | Blue
 color_to_char = \ color -> case color of
   Red -> 'R'
@@ -29,7 +29,7 @@ color_to_char = \ color -> case color of
   Blue -> 'B'
 |]
 
-  it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+  it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 enum Color = Red | Green | Blue
 color_to_char = \ [Color] color -> [Char] case [Color] color of
   [Color] Red -> [Char] 'R'
@@ -50,6 +50,6 @@ is_red (Red ()) = True
 is_red _ = False
 |]
 
-    it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
-type check error at 5:8: unexpected argument in enum pattern Red
+    it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+type check error at <program>:5:8: unexpected argument in enum pattern Red
 |]

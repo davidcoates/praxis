@@ -35,7 +35,7 @@ operator (_ ++ _) = concat where
   left associative
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 rec
   datatype boxed List a = Nil ( ) | Cons ( a , List a )
 rec
@@ -49,7 +49,7 @@ rec
     ( Nil ( ) , ys ) -> copy ( ys : { ?v , ?w } List a )
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 rec
   datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
 rec

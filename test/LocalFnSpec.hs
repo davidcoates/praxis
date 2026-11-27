@@ -24,7 +24,7 @@ f x = double x where
   double n = n + n
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 f = \ [I32] x -> [I32] [I32 -> I32] double [I32] x where
   double : I32 -> I32 = \ [I32] n -> [( I32 , I32 ) -> I32] add ( [I32] n , [I32] n )
 |]

@@ -91,16 +91,16 @@ parse xs = do
       case file of
         Just file -> do
           text <- liftIO (readFile file)
-          eval ProgramT text
+          eval ProgramT file text
           repl
         Nothing   -> repl
     Interpret file -> do
       text <- liftIO (readFile file)
-      eval ProgramT text
+      eval ProgramT file text
       runMain
     Compile file out emitLLVM -> do
       text <- liftIO (readFile file)
-      program <- lower ProgramT text
+      program <- lower ProgramT file text
       m <- Codegen.run program
       Codegen.compile m out emitLLVM
 
@@ -132,5 +132,5 @@ repl = forever $ do
 evalAndPrint :: String -> Praxis ()
 evalAndPrint s = do
   -- TODO fix this so we can have declarations
-  v <- eval ExpT s
+  v <- eval ExpT "<interactive>" s
   liftIO $ print v

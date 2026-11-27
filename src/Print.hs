@@ -116,20 +116,20 @@ label ((s, a) :< x)
 
 instance Pretty TypeReason where
   pretty = \case
-    TypeReasonApply f x -> "application " <> pretty f <> pretty (Colored.Fg Red (" ($) " :: Colored String)) <> pretty x
-    TypeReasonBind p e -> "binding " <> pretty p <> pretty (Colored.Fg Red (" (<-) " :: Colored String)) <> pretty e
+    TypeReasonApply e -> "application " <> written e
+    TypeReasonBind b -> "binding " <> written b
     TypeReasonCaptured n -> "variable " <> pretty n <> " captured"
     TypeReasonCaseCongruence -> "case(s) expression branches must have the same type"
     TypeReasonConstructor n  -> "constructor " <> pretty n
     TypeReasonFunctionCongruence n sig -> case sig of
       Nothing  -> "function " <> pretty n
-      Just sig -> "function " <> pretty n <> " with signature " <> pretty sig
+      Just sig -> "function " <> pretty n <> " with signature " <> written sig
     TypeReasonHole -> "discarded by hole pattern"
     TypeReasonIfCondition  -> "if expression condition must have type Bool"
     TypeReasonIfCongruence -> "if expression branches must have the same type"
     TypeReasonIntegerLiteral i -> "integer literal " <> pretty (show i)
     TypeReasonRead n -> "read of " <> pretty n
-    TypeReasonSignature t -> "signature " <> pretty t
+    TypeReasonSignature t -> "signature " <> written t
     TypeReasonSpecialization n -> "specialization of " <> pretty n
     TypeReasonSwitchCondition -> "switch expression condition must have type Bool"
     TypeReasonSwitchCongruence -> "switch expression branches must have the same type"
@@ -140,10 +140,10 @@ instance Pretty TypeReason where
 
 instance Pretty KindReason where
   pretty = \case
-    KindReasonTypeApply f x -> "type application " <> pretty f <> pretty (Colored.Fg Red (" ($) " :: Colored String)) <> pretty x
-    KindReasonTypeApplyOp f x -> "type operator application " <> pretty f <> pretty (Colored.Fg Red (" (★) " :: Colored String)) <> pretty x
-    KindReasonDataCon c -> "data constructor " <> pretty c
-    KindReasonData n args -> "data type " <> pretty n <> (case args of { [] -> ""; _ -> " with argument(s) " <> separate ", " args })
-    KindReasonType t -> "type " <> pretty t
-    KindReasonTypePat t -> "type pattern " <> pretty t
-    KindReasonQType t -> "qualified type " <> pretty t
+    KindReasonTypeApply t -> "type application " <> written t
+    KindReasonTypeApplyOp t -> "type operator application " <> written t
+    KindReasonDataCon c -> "data constructor " <> written c
+    KindReasonData n args -> "data type " <> pretty n <> (case args of { [] -> ""; _ -> " with argument(s) " <> separate ", " (map written args) })
+    KindReasonType t -> "type " <> written t
+    KindReasonTypePat t -> "type pattern " <> written t
+    KindReasonQType t -> "qualified type " <> written t

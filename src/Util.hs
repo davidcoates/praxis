@@ -24,18 +24,18 @@ import           Stage
 import           Term
 
 
-parse :: forall a. IsTerm a => TermT a -> String -> Praxis (Annotated Parse a)
-parse _ term = Parse.run term :: Praxis (Annotated Parse a)
+parse :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Annotated Parse a)
+parse _ name term = Parse.run name term :: Praxis (Annotated Parse a)
 
-check :: forall a. IsTerm a => TermT a -> String -> Praxis (Annotated TypeCheck a)
-check ty term = parse ty term >>= Check.run
+check :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Annotated TypeCheck a)
+check ty name term = parse ty name term >>= Check.run
 
-lower :: forall a. IsTerm a => TermT a -> String -> Praxis (Lower.Lowering a)
-lower ty term = check ty term >>= Lower.run
+lower :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Lower.Lowering a)
+lower ty name term = check ty name term >>= Lower.run
 
-eval :: forall a. IsTerm a => TermT a -> String -> Praxis (Eval.Evaluation a)
-eval ty term = do
-  lower <- lower ty term
+eval :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Eval.Evaluation a)
+eval ty name term = do
+  lower <- lower ty name term
   case (ty, lower) of
     (ProgramT, prog)    -> Eval.run prog
     (ExpT, (prog, exp)) -> Eval.run prog >> Eval.run exp
@@ -46,7 +46,7 @@ runPretty :: (IsTerm a, IsStage s) => Praxis (Annotated s a) -> IO String
 runPretty = runWith (\x -> fold (pretty x))
 
 runEvaluate :: String -> String -> IO String
-runEvaluate program exp = runWith show (eval ProgramT program >> eval ExpT exp)
+runEvaluate program exp = runWith show (eval ProgramT "<program>" program >> eval ExpT "<expression>" exp)
 
 runWith :: (a -> String) -> Praxis a -> IO String
 runWith show p = do

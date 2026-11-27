@@ -19,7 +19,7 @@ copy : forall a | (a, a) : Copy. a -> (a, a)
 copy x = (x, x)
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 copy : forall a | ( a , a ) : Copy . a -> ( a , a ) = \ [a] x -> ( [a] x , [a] x )
 |]
 
@@ -30,7 +30,7 @@ copy : forall a | (I32, a) : Copy. a -> (a, a)
 copy x = (x, x)
 |]
 
-      it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+      it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 copy : forall a | ( I32 , a ) : Copy . a -> ( a , a ) = \ [a] x -> ( [a] x , [a] x )
 |]
 
@@ -42,8 +42,8 @@ f : forall a | I32 : Copy. a -> a
 f x = x
 |]
 
-    it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
-type check error at 2:16: redundant constraint: I32 : Copy
+    it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+type check error at <program>:2:16: redundant constraint: I32 : Copy
 |]
 
     describe "on a reference" $ do
@@ -53,8 +53,8 @@ f : forall &r a | &r a : Copy. &r a -> &r a
 f x = x
 |]
 
-      it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
-type check error at 2:19: redundant constraint: &r a : Copy
+      it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+type check error at <program>:2:19: redundant constraint: &r a : Copy
 |]
 
 
@@ -67,7 +67,7 @@ f : forall &r a. &r a -> (&r a, &r a)
 f x = (x, x)
 |]
 
-      it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+      it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 f : forall &r a . &r a -> ( &r a , &r a ) = \ [&r a] x -> ( [&r a] x , [&r a] x )
 |]
 
@@ -81,7 +81,7 @@ f : forall ?r a | a : Copy . ?r a -> (?r a, ?r a)
 f x = (x, x)
 |]
 
-      it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+      it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 f : forall ?r a | a : Copy . a -> ( a , a ) = \ [a] x -> ( [a] x , [a] x )
 |]
 
@@ -92,7 +92,7 @@ f : forall ?r a | ?r a : Copy . ?r a -> (?r a, ?r a)
 f x = (x, x)
 |]
 
-      it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+      it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 f : forall ?r a | ?r a : Copy . ?r a -> ( ?r a , ?r a ) = \ [?r a] x -> ( [?r a] x , [?r a] x )
 |]
 
@@ -103,11 +103,11 @@ f : forall ?r a. ?r a -> (?r a, ?r a)
 f x = (x, x)
 |]
 
-      it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+      it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 type check error: unable to satisfy: a : Copy
   | derived from: ?r a : Copy
-  | primary cause: variable x used more than once at 3:11
-  | secondary cause: function f with signature forall ?r a . ?r a -> ( ?r a , ?r a ) at 2:1
+  | primary cause: variable x used more than once at <program>:3:11
+  | secondary cause: function f with signature forall ?r a. ?r a -> (?r a, ?r a) at <program>:2:1
 |]
 
   describe "boxed type" $ do
@@ -123,10 +123,10 @@ copy : forall a . Boxed a -> (Boxed a, Boxed a)
 copy x = (x, x)
 |]
 
-        it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+        it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 type check error: unable to satisfy: Boxed a : Copy
-  | primary cause: variable x used more than once at 5:14
-  | secondary cause: function copy with signature forall a . Boxed a -> ( Boxed a , Boxed a ) at 4:1
+  | primary cause: variable x used more than once at <program>:5:14
+  | secondary cause: function copy with signature forall a . Boxed a -> (Boxed a, Boxed a) at <program>:4:1
 |]
 
       describe "trivial copy constraint" $ do
@@ -140,9 +140,9 @@ copy x = (x, x)
 foo = copy (Boxed 1)
 |]
 
-        it "does not type check" $ runPretty (check ProgramT program)  `shouldReturn` trim [r|
+        it "does not type check" $ runPretty (check ProgramT "<program>" program)  `shouldReturn` trim [r|
 type check error: unable to satisfy: Boxed ^t2 : Copy
-  | primary cause: specialization of copy at 7:7
+  | primary cause: specialization of copy at <program>:7:7
 |]
 
       describe "reduced copy constraint" $ do
@@ -154,10 +154,10 @@ copy : forall a | a : Copy . Boxed a -> (Boxed a, Boxed a)
 copy x = (x, x)
 |]
 
-        it "does not type check" $ runPretty (check ProgramT program)  `shouldReturn` trim [r|
+        it "does not type check" $ runPretty (check ProgramT "<program>" program)  `shouldReturn` trim [r|
 type check error: unable to satisfy: Boxed a : Copy
-  | primary cause: variable x used more than once at 5:14
-  | secondary cause: function copy with signature forall a | a : Copy . Boxed a -> ( Boxed a , Boxed a ) at 4:1
+  | primary cause: variable x used more than once at <program>:5:14
+  | secondary cause: function copy with signature forall a | a : Copy . Boxed a -> (Boxed a, Boxed a) at <program>:4:1
 |]
 
   describe "unboxed type" $ do
@@ -173,11 +173,11 @@ copy : forall a b . Unboxed a b -> (Unboxed a b, Unboxed a b)
 copy x =  (x, x)
 |]
 
-        it "does not type check" $ runPretty (check ProgramT program)  `shouldReturn` trim [r|
+        it "does not type check" $ runPretty (check ProgramT "<program>" program)  `shouldReturn` trim [r|
 type check error: unable to satisfy: a : Copy
   | derived from: Unboxed a b : Copy
-  | primary cause: variable x used more than once at 5:15
-  | secondary cause: function copy with signature forall a b . Unboxed a b -> ( Unboxed a b , Unboxed a b ) at 4:1
+  | primary cause: variable x used more than once at <program>:5:15
+  | secondary cause: function copy with signature forall a b . Unboxed a b -> (Unboxed a b, Unboxed a b) at <program>:4:1
 |]
 
       describe "trivial copy constraint" $ do
@@ -191,7 +191,7 @@ copy x = (x, x)
 foo = copy (Unboxed (1, 'c'))
 |]
 
-        it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+        it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype unboxed Unboxed a b = [forall a b . ( a , b ) -> Unboxed a b] Unboxed ( a , b )
 copy : forall a b | Unboxed a b : Copy . Unboxed a b -> ( Unboxed a b , Unboxed a b ) = \ [Unboxed a b] x -> ( [Unboxed a b] x , [Unboxed a b] x )
 foo = [Unboxed I32 Char -> ( Unboxed I32 Char , Unboxed I32 Char )] copy ( [( I32 , Char ) -> Unboxed I32 Char] Unboxed ( [I32] 1 , [Char] 'c' ) )
@@ -208,7 +208,7 @@ copy x = (x, x)
 foo = copy (Unboxed (1, 'c'))
 |]
 
-        it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+        it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype unboxed Unboxed a b = [forall a b . ( a , b ) -> Unboxed a b] Unboxed ( a , b )
 copy : forall a b | a : Copy , b : Copy . Unboxed a b -> ( Unboxed a b , Unboxed a b ) = \ [Unboxed a b] x -> ( [Unboxed a b] x , [Unboxed a b] x )
 foo = [Unboxed I32 Char -> ( Unboxed I32 Char , Unboxed I32 Char )] copy ( [( I32 , Char ) -> Unboxed I32 Char] Unboxed ( [I32] 1 , [Char] 'c' ) )

@@ -19,11 +19,11 @@ swap : forall a b. (a, b) -> (b, a)
 swap (a, b) = (b, a)
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 swap : forall a b . ( a , b ) -> ( b , a ) = \ ( a , b ) -> ( b , a )
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 swap : forall a b . ( a , b ) -> ( b , a ) = \ ( [a] a , [b] b ) -> ( [b] b , [a] a )
 |]
 
@@ -40,8 +40,8 @@ swap : forall a b . ( a , b ) -> ( b , a ) = \ ( [a] a , [b] b ) -> ( [b] b , [a
 swap (a, b) = (b, a)
 |]
 
-      it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
-type check error at 2:6: underdetermined type ^t0
+      it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+type check error at <program>:2:6: underdetermined type ^t0
 |]
 
 
@@ -52,11 +52,11 @@ copy : forall a | a : Copy. a -> (a, a)
 copy x = (x, x)
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 copy : forall a | a : Copy . a -> ( a , a ) = \ x -> ( x , x )
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 copy : forall a | a : Copy . a -> ( a , a ) = \ [a] x -> ( [a] x , [a] x )
 |]
 

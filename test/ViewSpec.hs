@@ -19,11 +19,11 @@ view : forall ?v a b. ?v (a, b) -> (?v b, ?v a)
 view (x, y) = (y, x)
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 view : forall ?v a b . ?v ( a , b ) -> ( ?v b , ?v a ) = \ ( x , y ) -> ( y , x )
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 view : forall ?v a b . ?v ( a , b ) -> ( ?v b , ?v a ) = \ ( [?v a] x , [?v b] y ) -> ( [?v b] y , [?v a] x )
 |]
 
@@ -38,14 +38,14 @@ rec datatype List a = Nil () | Cons (a, List a)
 box = Box "x"
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype unboxed Box &v !a = Box &v !a
 rec
   datatype boxed List a = Nil ( ) | Cons ( a , List a )
 box = Box "x"
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype unboxed Box &v !a = [forall &v !a . &v !a -> Box &v !a] Box &v !a
 rec
   datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
@@ -56,19 +56,19 @@ box = [&'l0 String -> Box &'l0 String] Box [&'l0 String] "x"
     describe "construct with non-reference" $
 
       it "does not type check" $ do
-        runPretty (check ProgramT program >> check ExpT "let xs = Cons (1, Cons (2, Cons (3, Nil ()))) in Box xs") `shouldReturn` trim [r|
+        runPretty (check ProgramT "<program>" program >> check ExpT "<expression>" "let xs = Cons (1, Cons (2, Cons (3, Nil ()))) in Box xs") `shouldReturn` trim [r|
 type check error: unable to satisfy: ref @
   | derived from: List ^t2 ~ List ^t2
-  | primary cause: binding [List ^t2] xs (<-) [( ^t2 , List ^t2 ) -> List ^t2] Cons ( [^t2] 1 , [( ^t2 , List ^t2 ) -> List ^t2] Cons ( [^t2] 2 , [( ^t2 , List ^t2 ) -> List ^t2] Cons ( [^t2] 3 , [( ) -> List ^t2] Nil [( )] ( ) ) ) ) at 1:5
+  | primary cause: binding xs = Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:1:5
   | secondary causes:
-  | - application [List ^t2 -> Box @ ( List ^t2 )] Box ($) [List ^t2] xs at 1:50
-  | - application [( ^t2 , List ^t2 ) -> List ^t2] Cons ($) ( [^t2] 1 , [( ^t2 , List ^t2 ) -> List ^t2] Cons ( [^t2] 2 , [( ^t2 , List ^t2 ) -> List ^t2] Cons ( [^t2] 3 , [( ) -> List ^t2] Nil [( )] ( ) ) ) ) at 1:10
+  | - application Box xs at <expression>:1:50
+  | - application Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:1:10
 |]
 
     describe "construct with reference" $
 
       it "type checks" $ do
-        runPretty (check ProgramT program >> check ExpT [r|
+        runPretty (check ProgramT "<program>" program >> check ExpT "<expression>" [r|
 do
   let xs = Cons (1, Cons (2, Cons (3, Nil ())))
   read xs in do
@@ -88,18 +88,18 @@ y = read x in (1, x)
 
 |]
 
-    it "parses" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 rec
   datatype boxed List a = Nil ( ) | Cons ( a , List a )
 x = Cons ( 1 , Cons ( 2 , Cons ( 3 , Nil ( ) ) ) )
 y = read x in ( 1 , x )
 |]
 
-    it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 type check error: unable to satisfy: 'l0 ∉ lifetimes ( I32 , &'l0 List I32 )
-  | primary cause: read of x at 5:5
+  | primary cause: read of x at <program>:5:5
   | secondary causes:
-  | - application [( I32 , List I32 ) -> List I32] Cons ($) ( [I32] 1 , [( I32 , List I32 ) -> List I32] Cons ( [I32] 2 , [( I32 , List I32 ) -> List I32] Cons ( [I32] 3 , [( ) -> List I32] Nil [( )] ( ) ) ) ) at 3:5
-  | - integer literal 1 at 3:11
-  | - integer literal 1 at 5:16
+  | - application Cons (1, Cons (2, Cons (3, Nil ()))) at <program>:3:5
+  | - integer literal 1 at <program>:3:11
+  | - integer literal 1 at <program>:5:16
 |]

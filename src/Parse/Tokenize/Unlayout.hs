@@ -10,11 +10,11 @@ unlayout :: Bool -> [Sourced Token] -> [Sourced Token]
 unlayout _ [] = []
 unlayout wrapInBlock tokens = unlayout' (if wrapInBlock then [-1] else []) (lines tokens) where
 
-  eof = end (view tag (last tokens))
+  eof = let src = view tag (last tokens) in src { start = end src }
 
   unlayout' :: [Int] -> [[Sourced Token]] -> [Sourced Token]
   unlayout' [] []     = []
-  unlayout' is []     = replicate (length is - 1) (Source { start = eof, end = eof } :< Layout '}')
+  unlayout' is []     = replicate (length is - 1) (eof :< Layout '}')
   unlayout' is (l:ls) = case is of
       [] -> l ++ unlayout' [li] ls
       _  -> case compare li (head is) of
@@ -25,7 +25,7 @@ unlayout wrapInBlock tokens = unlayout' (if wrapInBlock then [-1] else []) (line
       src = view tag (head l)
       li = (column . start) src
       layout :: Char -> Sourced Token
-      layout c = Source { start = start src, end = start src } :< Layout c
+      layout c = src { end = start src } :< Layout c
 
 lines :: [Sourced Token] -> [[Sourced Token]]
 lines []     = []

@@ -40,4 +40,4 @@ checkMain = do
         Mono (_ :< TypeFn (_ :< TypeUnit) (_ :< TypeUnit))
           -> mainName .= Just rename
         _ -> throwAt TypeCheck (view source qTy) $
-               "main has bad type " <> pretty qTy <> ", expected () -> ()"
+               "main has bad type " <> written qTy <> ", expected () -> ()"

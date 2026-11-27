@@ -30,7 +30,7 @@ runInternal c = case unsafePerformIO (runPraxis (flags . silent .= True >> c)) o
   Right x -> x
 
 kind :: String -> Annotated KindCheck Kind
-kind s = cast $ runInternal (Parse.run s) where
+kind s = cast $ runInternal (Parse.run "<inbuilt>" s) where
   cast :: forall a. IsTerm a => Annotated Parse a -> Annotated KindCheck a
   cast ((src, _) :< term) = case termT :: TermT a of
     KindT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
@@ -165,13 +165,13 @@ initialInbuiltEnv :: InbuiltEnv
 initialInbuiltEnv = Map.fromList [ (mkName (show inbuilt), (inbuilt, qTy)) | (inbuilt, qTy) <- inbuilts ]
 
 mono :: String -> Annotated TypeCheck Type
-mono s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeConEnv >> Parse.run s) where
+mono s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeConEnv >> Parse.run "<inbuilt>" s) where
   cast :: forall a. IsTerm a => Annotated Parse a -> Annotated TypeCheck a
   cast ((src, _) :< term) = case termT :: TermT a of
     TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
 
 poly :: String -> Annotated TypeCheck QType
-poly s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeConEnv >> Parse.run s) where
+poly s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeConEnv >> Parse.run "<inbuilt>" s) where
   cast :: forall a. IsTerm a => Annotated Parse a -> Annotated TypeCheck a
   cast ((src, _) :< term) = case termT :: TermT a of
     TypeT           -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
@@ -187,7 +187,7 @@ runWithPrelude c = runPraxis (importPrelude >> c) where
     checkState . kindState . typeConEnv .= initialTypeConEnv
     checkState . typeState . inbuiltEnv .= initialInbuiltEnv
     flags . silent .= True
-    Parse.run prelude :: Praxis (Annotated Parse Program)
+    Parse.run "<prelude>" prelude :: Praxis (Annotated Parse Program)
     flags . silent .= False
 
 

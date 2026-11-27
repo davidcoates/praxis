@@ -38,7 +38,7 @@ xs = Cons (1, Cons (2, Nil ()))
 total = sum xs + sum xs
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 rec
   datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
 rec
@@ -62,11 +62,11 @@ total = [( I32 , I32 ) -> I32] add ( [&'static List I32 -> I32] sum [&'static Li
 gone = consume xs
 |]
 
-    it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 type check error: unable to satisfy: @ ~ &'static
   | derived from: List I32 -> ( ) ~ &'static List I32 -> ( )
-  | primary cause: application [List I32 -> ( )] consume ($) [&'static List I32] xs at 18:8
-  | secondary cause: application [( I32 , List I32 ) -> List I32] Cons ($) ( [I32] 1 , [( ^t15 , List ^t15 ) -> List ^t15] Cons ( [!^s2] 2 , [( ) -> List ^t17] Nil [( )] ( ) ) ) at 16:6
+  | primary cause: application consume xs at <program>:18:8
+  | secondary cause: application Cons (1, Cons (2, Nil ())) at <program>:16:6
 |]
 
 
@@ -76,7 +76,7 @@ type check error: unable to satisfy: @ ~ &'static
 ys = xs
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 rec
   datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
 rec
@@ -106,7 +106,7 @@ twice (f, x) = f (f x)
 both = (twice (inc, 1), twice (inc, 2))
 |]
 
-    it "type checks" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 inc : I32 -> I32 = \ [I32] x -> [( I32 , I32 ) -> I32] add ( [I32] x , [I32] 1 )
 twice : ( I32 -> I32 , I32 ) -> I32 = \ ( [I32 -> I32] f , [I32] x ) -> [I32 -> I32] f ( [I32 -> I32] f [I32] x )
 both = ( [( I32 -> I32 , I32 ) -> I32] twice ( [I32 -> I32] inc , [I32] 1 ) , [( I32 -> I32 , I32 ) -> I32] twice ( [I32 -> I32] inc , [I32] 2 ) )

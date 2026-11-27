@@ -22,7 +22,7 @@ f x = double x where
   double n = n + n
 |]
 
-    it "lowers" $ runPretty (lower ProgramT program) `shouldReturn` trim [r|
+    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 double : I32 -> I32 = \ n -> add ( copy n , n )
 f = \ x -> double x
 |]
@@ -38,7 +38,7 @@ f x = addX 3 where
   addX y = x + y
 |]
 
-    it "lowers" $ runPretty (lower ProgramT program) `shouldReturn` trim [r|
+    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 addX : ( I32 , I32 ) -> I32 = \ ( x , y ) -> add ( x , y )
 f = \ x -> addX ( x , 3 )
 |]
@@ -57,7 +57,7 @@ f x = apply (g, 1) where
   g y = x + y
 |]
 
-    it "lowers" $ runPretty (lower ProgramT program) `shouldReturn` trim [r|
+    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 apply : ( I32 -> I32 , I32 ) -> I32 = \ ( h , v ) -> h v
 g : ( I32 , I32 ) -> I32 = \ ( x , y ) -> add ( x , y )
 f = \ x -> apply ( closure [ x ] g , 1 )
@@ -73,7 +73,7 @@ make_adder : I32 -> I32 -> I32
 make_adder n = \x -> x + n
 |]
 
-    it "lowers" $ runPretty (lower ProgramT program) `shouldReturn` trim [r|
+    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 make_adder_lambda : ( I32 , I32 ) -> I32 = \ ( n , x ) -> add ( x , n )
 make_adder : I32 -> I32 -> I32 = \ n -> closure [ n ] make_adder_lambda
 |]
@@ -89,7 +89,7 @@ f a b = \c -> a + b + c
 |]
 
     -- Note: the two lifted functions have distinct names, which happen to display the same.
-    it "lowers" $ runPretty (lower ProgramT program) `shouldReturn` trim [r|
+    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 f_lambda : ( ( I32 , I32 ) , I32 ) -> I32 = \ ( ( a , b ) , c ) -> add ( add ( a , b ) , c )
 f_lambda : ( I32 , I32 ) -> I32 -> I32 = \ ( a , b ) -> closure [ a , b ] f_lambda
 f : I32 -> I32 -> I32 -> I32 = \ a -> closure [ a ] f_lambda
@@ -107,7 +107,7 @@ apply (h, v) = h v
 f x = apply (\y -> y * 2, x)
 |]
 
-    it "lowers" $ runPretty (lower ProgramT program) `shouldReturn` trim [r|
+    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 apply : ( I32 -> I32 , I32 ) -> I32 = \ ( h , v ) -> h v
 f_lambda : I32 -> I32 = \ y -> multiply ( y , 2 )
 f = \ x -> apply ( f_lambda , x )
@@ -122,7 +122,7 @@ f = \ x -> apply ( f_lambda , x )
 f x = (\y -> y + x) 1
 |]
 
-    it "lowers" $ runPretty (lower ProgramT program) `shouldReturn` trim [r|
+    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 f_lambda : ( I32 , I32 ) -> I32 = \ ( x , y ) -> add ( y , x )
 f = \ x -> f_lambda ( x , 1 )
 |]
@@ -139,7 +139,7 @@ f n = cases
   m -> m + n
 |]
 
-    it "lowers" $ runPretty (lower ProgramT program) `shouldReturn` trim [r|
+    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 f_lambda : ( I32 , I32 ) -> I32 = \ ( n , arg ) -> case arg of
   0 -> n
   m -> add ( m , n )
@@ -161,7 +161,7 @@ f x = go base where
   go n = n + base
 |]
 
-    it "lowers" $ runPretty (lower ProgramT program) `shouldReturn` trim [r|
+    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 go : ( I32 , I32 ) -> I32 = \ ( base , n ) -> add ( n , base )
 f = \ x -> let base = multiply ( x , 2 ) in go ( copy base , base )
 |]
@@ -177,7 +177,7 @@ f x = (pairWith True, pairWith 'c') where
   pairWith y = (x, y)
 |]
 
-    it "lowers" $ runPretty (lower ProgramT program) `shouldReturn` trim [r|
+    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 pairWith : ( I32 , Bool ) -> ( I32 , Bool ) = \ ( x , y ) -> ( x , y )
 pairWith : ( I32 , Char ) -> ( I32 , Char ) = \ ( x , y ) -> ( x , y )
 f = \ x -> ( pairWith ( copy x , True ) , pairWith ( x , 'c' ) )

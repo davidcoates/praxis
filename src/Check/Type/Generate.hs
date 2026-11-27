@@ -325,7 +325,7 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
     retTy <- lift $ freshTypeUni Plain
     exp1 <- generateExp exp1
     exp2 <- generateExp exp2
-    require $ (src, TypeReasonApply exp1 exp2) :< Requirement (unsourced (TypeIsEq (view annotation exp1) (unsourced (TypeFn (view annotation exp2) retTy))))
+    require $ (src, TypeReasonApply ((src, retTy) :< Apply exp1 exp2)) :< Requirement (unsourced (TypeIsEq (view annotation exp1) (unsourced (TypeFn (view annotation exp2) retTy))))
     return (retTy :< Apply exp1 exp2)
 
   Case exp alts -> do
@@ -480,7 +480,7 @@ generateBind :: Annotated KindCheck Bind -> TypeM (Annotated TypeCheck Bind)
 generateBind (a@(src, _) :< Bind pat exp) = do
   exp <- generateExp exp
   pat <- generatePat pat
-  require $ (src, TypeReasonBind pat exp) :< Requirement (unsourced (TypeIsEq (view annotation pat) (view annotation exp)))
+  require $ (src, TypeReasonBind (a :< Bind pat exp)) :< Requirement (unsourced (TypeIsEq (view annotation pat) (view annotation exp)))
   return (a :< Bind pat exp)
 
 generateAlt :: (Annotated KindCheck Pat, Annotated KindCheck Exp) -> TypeM (Annotated TypeCheck Pat, Annotated TypeCheck Exp)

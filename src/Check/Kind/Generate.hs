@@ -101,14 +101,15 @@ generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> cas
       ty2 <- generateType ty2
       argKind <- lift freshKindUni
       retKind <- lift freshKindUni
-      require $ (src, KindReasonTypeApply ty1 ty2) :< Requirement (unsourced (KindIsEq (view annotation ty1) (unsourced (KindFn argKind retKind))))
-      require $ (src, KindReasonTypeApply ty1 ty2) :< Requirement (unsourced (KindIsSub (view annotation ty2) argKind))
+      let reason = KindReasonTypeApply ((src, retKind) :< TypeApply ty1 ty2)
+      require $ (src, reason) :< Requirement (unsourced (KindIsEq (view annotation ty1) (unsourced (KindFn argKind retKind))))
+      require $ (src, reason) :< Requirement (unsourced (KindIsSub (view annotation ty2) argKind))
       return (retKind :< TypeApply ty1 ty2)
 
     TypeApplyOp ty1 ty2 -> do
       ty1 <- generateType ty1
       ty2 <- generateType ty2
-      require $ (src, KindReasonTypeApplyOp ty1 ty2) :< Requirement (unsourced (KindIsEq (view annotation ty2) (unsourced KindType)))
+      require $ (src, KindReasonTypeApplyOp ((src, unsourced KindType) :< TypeApplyOp ty1 ty2)) :< Requirement (unsourced (KindIsEq (view annotation ty2) (unsourced KindType)))
       return (unsourced KindType :< TypeApplyOp ty1 ty2)
 
     TypeCon con -> do
@@ -134,7 +135,7 @@ generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> cas
         checkRefOrView ty = case view value (view annotation ty) of
           KindRef  -> return ()
           KindView -> return ()
-          _        -> lift $ throwAt KindCheck src $ "type " <> pretty ty <> " is in a type operator set but is not a type operator"
+          _        -> lift $ throwAt KindCheck (view source ty) $ "type " <> written ty <> " is in a type operator set but is not a type operator"
       traverse checkRefOrView tys
       let
         isRef = all (\op -> case view value (view annotation op) of { KindRef -> True; KindView -> False }) tys

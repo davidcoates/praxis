@@ -90,7 +90,7 @@ evalDeclTerm (_ :< decl) = case decl of
     (evalState . valueEnv) %= Map.insert name value
 
 
-lookupValue :: Source -> Name -> Praxis Value
+lookupValue :: Maybe Source -> Name -> Praxis Value
 lookupValue src name = do
   entry <- (evalState . valueEnv) `uses` Map.lookup name
   case entry of
@@ -208,7 +208,7 @@ evalInbuilt inbuilt specialization = return $ case inbuilt of
     liftIII f = Value.Fn (\(Value.Pair x y) -> return (con (f (decon x) (decon y))))
     liftIIB f = Value.Fn (\(Value.Pair x y) -> return (Value.Bool (f (decon x) (decon y))))
 
-evalSwitch :: Source -> [(Annotated Exp, Annotated Exp)] -> Praxis Value
+evalSwitch :: Maybe Source -> [(Annotated Exp, Annotated Exp)] -> Praxis Value
 evalSwitch src [] = throwAt Evaluate src ("inexhaustive switch" :: String)
 evalSwitch src ((condExp,bodyExp):alts) = do
   cond <- evalExp condExp
@@ -216,7 +216,7 @@ evalSwitch src ((condExp,bodyExp):alts) = do
     Value.Bool True  -> evalExp bodyExp
     Value.Bool False -> evalSwitch src alts
 
-evalCase :: Source -> Value -> [(Annotated Pat, Annotated Exp)] -> Praxis Value
+evalCase :: Maybe Source -> Value -> [(Annotated Pat, Annotated Exp)] -> Praxis Value
 evalCase src val [] = throwAt Evaluate src ("no matching pattern for value " <> pretty (show val))
 evalCase src val ((pat,exp):alts) = case tryMatch val pat of
   Just doMatch -> save (evalState . valueEnv) $ do
@@ -225,7 +225,7 @@ evalCase src val ((pat,exp):alts) = case tryMatch val pat of
   Nothing ->
     evalCase src val alts
 
-forceMatch :: Source -> Value -> Annotated Pat -> Praxis ()
+forceMatch :: Maybe Source -> Value -> Annotated Pat -> Praxis ()
 forceMatch src val pat = case tryMatch val pat of
   Just doMatch -> doMatch
   Nothing -> throwAt Evaluate src ("no matching pattern for value " <> pretty (show val))

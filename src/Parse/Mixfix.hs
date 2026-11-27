@@ -46,7 +46,7 @@ instance Alternative Parser where
   empty = Parser $ \ts -> []
   a <|> b = Parser $ \ts -> runParser a ts ++ runParser b ts
 
-run :: Source -> Parser (Annotated Initial Exp) -> [Annotated Initial Tok] -> Praxis (Annotated Initial Exp)
+run :: Maybe Source -> Parser (Annotated Initial Exp) -> [Annotated Initial Tok] -> Praxis (Annotated Initial Exp)
 run src exp ts = case runParser (exp <* eof) ts of
   []        -> throwAt Parse src ("no mixfix parse" :: String)
   [(a, [])] -> return a
@@ -56,7 +56,7 @@ run src exp ts = case runParser (exp <* eof) ts of
 closure :: Graph -> Graph
 closure g = listArray (bounds g) (map (concatMap (reachable g)) (elems g))
 
-parse :: Source -> [Annotated Initial Tok] -> Praxis (Annotated Initial Exp)
+parse :: Maybe Source -> [Annotated Initial Tok] -> Praxis (Annotated Initial Exp)
 parse src ts = do
   opNodes <- use (parseState . opState . nodes)
   opDefinitions <- use (parseState . opState . definitions)
@@ -68,7 +68,7 @@ anyExp = match f where
   f (_ :< TokExp e) = Just e
   f _               = Nothing
 
-namedOp :: Name -> Parser Source
+namedOp :: Name -> Parser (Maybe Source)
 namedOp n = match f where
   f ((src, _) :< TokOp m) = if m == n then Just src else Nothing
   f _                     = Nothing
@@ -117,10 +117,10 @@ mixfix definitions nodes precedence = exp where
     Postfix -> \[x]   -> build src name (x : ps)
     Closed  -> \[]    -> build src name ps
 
-  build :: Source -> Name -> [Annotated Initial Exp] -> Annotated Initial Exp
+  build :: Maybe Source -> Name -> [Annotated Initial Exp] -> Annotated Initial Exp
   build src name es = let es' = fold src es in (view source es', ()) :< Apply ((src, ()) :< Var name) es'
 
-  fold :: Source -> [Annotated Initial Exp] -> Annotated Initial Exp
+  fold :: Maybe Source -> [Annotated Initial Exp] -> Annotated Initial Exp
   fold src = \case
     []     -> (src, ()) :< Unit
     [e]    -> e
@@ -133,8 +133,8 @@ mixfix definitions nodes precedence = exp where
     Postfix -> tail
     Closed  -> id
 
-  parts :: [Maybe Name] -> Parser (Source, [Annotated Initial Exp])
+  parts :: [Maybe Name] -> Parser (Maybe Source, [Annotated Initial Exp])
   parts = \case
-    []             -> pure (Phantom, [])
+    []             -> pure (Nothing, [])
     (Just n : ps)  -> (\s1 (s2, es) -> (s1 <> s2, es)) <$> namedOp n <*> parts ps
     (Nothing : ps) -> (\e (s, es) -> (s, e:es)) <$> anyExp <*> parts ps

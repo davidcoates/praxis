@@ -69,7 +69,7 @@ layout ts = layout' (-1) Colored.Nil ts where
     [] -> Colored.Nil
 
 
-instance (IsTerm a, IsStage s, x ~ Annotation s a) => Pretty (Tag (Source, x) (a s)) where
+instance (IsTerm a, IsStage s, x ~ Annotation s a) => Pretty (Tag (Maybe Source, x) (a s)) where
   pretty x = layout (force (Syntax.annotated (syntax (termT :: TermT a))) x)
 
 -- Do not show the label for compositional structures where the label of the parent is obvious from the label of the children.

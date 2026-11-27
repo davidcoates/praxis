@@ -332,7 +332,7 @@ isAcyclic g = isAcyclic' (map fst (assocs g)) where
   isAcyclic' ns = if null leaves then False else isAcyclic' (ns \\ leaves) where
     leaves = filter (\n -> null (g ! n `intersect` ns)) ns
 
-registerOp :: Source -> Annotated Parse Op -> (Name, Fixity) -> [Annotated Parse Prec] -> Praxis ()
+registerOp :: Maybe Source -> Annotated Parse Op -> (Name, Fixity) -> [Annotated Parse Prec] -> Praxis ()
 registerOp src op (name, fixity) precs = do
 
     -- definition

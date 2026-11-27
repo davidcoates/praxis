@@ -50,14 +50,14 @@ generate term = ($ term) $ case typeof (view value term) of
     auto :: (IsTerm a, Annotation TypeCheck a ~ ()) => Annotated KindCheck a -> TypeM (Annotated TypeCheck a)
     auto ((src, _) :< term) = ((src, ()) :<) <$> recurseTerm generate term
 
-introCon :: Source -> Name -> Annotated TypeCheck QType -> TypeM ()
+introCon :: Maybe Source -> Name -> Annotated TypeCheck QType -> TypeM ()
 introCon src name qTy = do
   entry <- lift $ (checkState . typeState . conEnv) `uses` Map.lookup name
   case entry of
     Just _ -> lift $ throwAt TypeCheck src $ "constructor " <> pretty name <> " redeclared"
     _      -> lift $ checkState . typeState . conEnv %= Map.insert name qTy
 
-introVar :: Source -> Name -> Annotated TypeCheck QType -> TypeM Name
+introVar :: Maybe Source -> Name -> Annotated TypeCheck QType -> TypeM Name
 introVar src name qTy = do
   rename <- lift $ freshVar name
   lift $ checkState . typeState . varRename %= Map.insert name rename
@@ -72,7 +72,7 @@ introHole qTy = do
   lift $ checkState . typeState . varEnv %= Map.insert name (mempty, qTy)
   return name
 
-lookupCon :: Source -> Name -> TypeM (Annotated TypeCheck QType)
+lookupCon :: Maybe Source -> Name -> TypeM (Annotated TypeCheck QType)
 lookupCon src name = do
   entry <- lift $ (checkState . typeState . conEnv) `uses` Map.lookup name
   case entry of
@@ -88,7 +88,7 @@ lookupVar name = do
 
 --- | Marks a variable as used, returning the type of the variable.
 --- A copy constraint will be generated if the variable has already been used or has been captured.
-useVar :: Source -> Name -> TypeM (Name, Annotated TypeCheck Type, Maybe (Substitution TypeCheck))
+useVar :: Maybe Source -> Name -> TypeM (Name, Annotated TypeCheck Type, Maybe (Substitution TypeCheck))
 useVar src name = do
   result <- lookupVar name
   (rename, usage, qTy) <- case result of
@@ -102,7 +102,7 @@ useVar src name = do
 
 -- | Marks a variable as read, returning the view-type of the variable and the view ref-name.
 -- A copy constraint will be generated if the variable has already been used or has been captured.
-readVar :: Source -> Name -> TypeM (Name, Name, Annotated TypeCheck Type)
+readVar :: Maybe Source -> Name -> TypeM (Name, Name, Annotated TypeCheck Type)
 readVar src name = do
   result <- lookupVar name
   (rename, usage, qTy) <- case result of
@@ -114,9 +114,9 @@ readVar src name = do
   when (view usedCount usage > 0) $ lift $ throwAt TypeCheck src $ "variable " <> pretty name <> " read after use"
   lift $ checkState . typeState . varEnv %= Map.adjust (\(usage, qTy) -> (over readCount (+ 1) usage, qTy)) rename
   ref@(_ :< TypeRef refName) <- lift freshRef
-  return $ (rename, refName, phantom (TypeApplyOp ref ty))
+  return $ (rename, refName, unsourced (TypeApplyOp ref ty))
 
-scope :: Source -> TypeM a -> TypeM a
+scope :: Maybe Source -> TypeM a -> TypeM a
 scope src block = do
   savedRenames <- lift $ use (checkState . typeState . varRename)
   env0 <- lift $ use (checkState . typeState . varEnv)
@@ -146,7 +146,7 @@ mono ty = (view source ty, ()) :< Mono ty
 specializeTypePat :: Annotated TypeCheck TypePat -> TypeM (Name, Annotated TypeCheck Type)
 specializeTypePat (a :< TypePatVar f n) = (\ty -> (n, a :< view value ty)) <$> lift (freshTypeUni f)
 
-specializeQType :: Source -> Name -> Annotated TypeCheck QType -> TypeM (Annotated TypeCheck Type, Maybe (Substitution TypeCheck))
+specializeQType :: Maybe Source -> Name -> Annotated TypeCheck QType -> TypeM (Annotated TypeCheck Type, Maybe (Substitution TypeCheck))
 specializeQType src name (_ :< qTy) = case qTy of
   Poly vs cs ty -> do
     vs' <- traverse specializeTypePat vs
@@ -162,7 +162,7 @@ specializeQType src name (_ :< qTy) = case qTy of
     return (typeRewrite ty, Just subst)
   Mono ty -> return (ty, Nothing)
 
-join :: Source -> TypeM a -> TypeM b -> TypeM (a, b)
+join :: Maybe Source -> TypeM a -> TypeM b -> TypeM (a, b)
 join src branch1 branch2 = do
   env0 <- lift $ use (checkState . typeState . varEnv)
   x <- branch1
@@ -176,7 +176,7 @@ join src branch1 branch2 = do
   lift $ checkState . typeState . varEnv .= Map.intersectionWith (\(u1, qTy) (u2, _) -> (u1 <> u2, qTy)) env1 env2
   return (x, y)
 
-closure :: Source -> TypeM (Tag (Annotated TypeCheck Type) (Exp TypeCheck)) -> TypeM (Tag (Annotated TypeCheck Type) (Exp TypeCheck))
+closure :: Maybe Source -> TypeM (Tag (Annotated TypeCheck Type) (Exp TypeCheck)) -> TypeM (Tag (Annotated TypeCheck Type) (Exp TypeCheck))
 closure src exp = do
   env1 <- lift $ use (checkState . typeState . varEnv)
   (ty :< x) <- scope src exp
@@ -190,7 +190,7 @@ closure src exp = do
 -- Computes in 'parallel' (c.f. `sequence` which computes in series)
 -- For our purposes we require each 'branch' to start with the same type environment TODO kEnv etc
 -- The output environments are all contextJoined
-parallel :: Source -> [TypeM a] -> TypeM [a]
+parallel :: Maybe Source -> [TypeM a] -> TypeM [a]
 parallel _ []     = return []
 parallel _ [x]    = (:[]) <$> x
 parallel src (x:xs) = do
@@ -239,13 +239,13 @@ generateDeclType (a@(src, kind) :< ty) = ((src, ()) :<) <$> case ty of
     let
       -- The return type of the constructors
       retTy :: Annotated TypeCheck Type
-      retTy = foldl (\t1 t2 -> phantom (TypeApply t1 t2)) (phantom (TypeCon name)) (map typePatToType typePats) where
+      retTy = foldl (\t1 t2 -> unsourced (TypeApply t1 t2)) (unsourced (TypeCon name)) (map typePatToType typePats) where
         typePatToType ((src, _) :< TypePatVar flavor name) = (src, ()) :< TypeVar flavor name
 
       buildConType :: Annotated TypeCheck Type -> Annotated TypeCheck QType
       buildConType argTy = case typePats of
-        [] -> phantom (Mono (phantom (TypeFn argTy retTy)))
-        _  -> phantom (Poly typePats [] (phantom (TypeFn argTy retTy)))
+        [] -> unsourced (Mono (unsourced (TypeFn argTy retTy)))
+        _  -> unsourced (Poly typePats [] (unsourced (TypeFn argTy retTy)))
 
       generateDataCon :: Annotated KindCheck DataCon -> TypeM (Annotated TypeCheck DataCon)
       generateDataCon ((src, ()) :< DataCon name argTy) = do
@@ -258,7 +258,7 @@ generateDeclType (a@(src, kind) :< ty) = ((src, ()) :<) <$> case ty of
     return $ DeclTypeData mode name typePats alts
 
   DeclTypeEnum name alts -> do
-    let qTy = phantom $ Mono (phantom (TypeCon name))
+    let qTy = unsourced $ Mono (unsourced (TypeCon name))
     traverse (\alt -> introCon src alt qTy) alts
     return $ DeclTypeEnum name alts
 
@@ -277,7 +277,7 @@ generateDeclTerm' forwardTy (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl 
           exp <- generate exp
           case forwardTy of
             Just (_ :< Mono ty) -> do
-              require $ (src, TypeReasonFunctionCongruence name sig) :< Requirement (phantom (TypeIsEq ty (view annotation exp)))
+              require $ (src, TypeReasonFunctionCongruence name sig) :< Requirement (unsourced (TypeIsEq ty (view annotation exp)))
               return $ DeclTermVar name Nothing exp
             Nothing             -> do
               rename <- introVar src name (mono (view annotation exp))
@@ -285,7 +285,7 @@ generateDeclTerm' forwardTy (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl 
 
         Just sig'@(_ :< Mono ty) -> do
           exp <- generateExp exp
-          require $ (src, TypeReasonFunctionCongruence name sig) :< Requirement (phantom (TypeIsEq ty (view annotation exp)))
+          require $ (src, TypeReasonFunctionCongruence name sig) :< Requirement (unsourced (TypeIsEq ty (view annotation exp)))
           case forwardTy of
             Just _  -> do
               -- forwardTy is sig, so a FnCongruence constraint is redundant (covered by the above FnSignature constraint)
@@ -297,7 +297,7 @@ generateDeclTerm' forwardTy (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl 
         Just sig'@(_ :< Poly vs cs ty) -> do
           assumeFromQType vs cs -- constraints in the signature are added as assumptions
           exp <- generateExp exp
-          require $ (src, TypeReasonFunctionCongruence name sig) :< Requirement (phantom (TypeIsEq ty (view annotation exp)))
+          require $ (src, TypeReasonFunctionCongruence name sig) :< Requirement (unsourced (TypeIsEq ty (view annotation exp)))
           case forwardTy of
             Just _  -> do
               -- forwardTy is sig, so a FnCongruence constraint is redundant (covered by the above FnSignature constraint)
@@ -309,13 +309,13 @@ generateDeclTerm' forwardTy (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl 
 
 -- | The lifetime of globals, which never ends.
 staticRef :: Annotated TypeCheck Type
-staticRef = phantom (TypeRef (mkName "'static"))
+staticRef = unsourced (TypeRef (mkName "'static"))
 
-generateInteger :: Source -> Integer -> TypeM (Annotated TypeCheck Type)
+generateInteger :: Maybe Source -> Integer -> TypeM (Annotated TypeCheck Type)
 generateInteger src n = do
   ty <- lift $ freshTypeUni Value
   require $ (src, TypeReasonIntegerLiteral n) :< Requirement (integral ty)
-  require $ (src, TypeReasonIntegerLiteral n) :< Requirement (phantom (TypeIsIntegralOver ty n))
+  require $ (src, TypeReasonIntegerLiteral n) :< Requirement (unsourced (TypeIsIntegralOver ty n))
   return $ ty
 
 generateExp :: Annotated KindCheck Exp -> TypeM (Annotated TypeCheck Exp)
@@ -325,7 +325,7 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
     retTy <- lift $ freshTypeUni Plain
     exp1 <- generateExp exp1
     exp2 <- generateExp exp2
-    require $ (src, TypeReasonApply exp1 exp2) :< Requirement (phantom (TypeIsEq (view annotation exp1) (phantom (TypeFn (view annotation exp2) retTy))))
+    require $ (src, TypeReasonApply exp1 exp2) :< Requirement (unsourced (TypeIsEq (view annotation exp1) (unsourced (TypeFn (view annotation exp2) retTy))))
     return (retTy :< Apply exp1 exp2)
 
   Case exp alts -> do
@@ -333,14 +333,14 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
     alts <- parallel src (map generateAlt alts)
     ty1 <- equals (map fst alts) TypeReasonCaseCongruence
     ty2 <- equals (map snd alts) TypeReasonCaseCongruence
-    require $ (src, TypeReasonCaseCongruence) :< Requirement (phantom (TypeIsEq (view annotation exp) ty1)) -- TODO probably should pick a better name for this
+    require $ (src, TypeReasonCaseCongruence) :< Requirement (unsourced (TypeIsEq (view annotation exp) ty1)) -- TODO probably should pick a better name for this
     return (ty2 :< Case exp alts)
 
   Cases alts -> closure src $ do
     alts <- parallel src (map generateAlt alts)
     ty1 <- equals (map fst alts) TypeReasonCaseCongruence
     ty2 <- equals (map snd alts) TypeReasonCaseCongruence
-    let ty = phantom (TypeFn ty1 ty2)
+    let ty = unsourced (TypeFn ty1 ty2)
     return (ty :< Cases alts)
 
   Con name -> do
@@ -358,14 +358,14 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
   If condExp thenExp elseExp -> do
     condExp <- generateExp condExp
     (thenExp, elseExp) <- join src (generateExp thenExp) (generateExp elseExp)
-    require $ (src, TypeReasonIfCondition) :< Requirement (phantom (TypeIsEq (view annotation condExp) (phantom (TypeCon (mkName "Bool")))))
-    require $ (src, TypeReasonIfCongruence) :< Requirement (phantom (TypeIsEq (view annotation thenExp) (view annotation elseExp)))
+    require $ (src, TypeReasonIfCondition) :< Requirement (unsourced (TypeIsEq (view annotation condExp) (unsourced (TypeCon (mkName "Bool")))))
+    require $ (src, TypeReasonIfCongruence) :< Requirement (unsourced (TypeIsEq (view annotation thenExp) (view annotation elseExp)))
     return (view annotation thenExp :< If condExp thenExp elseExp)
 
   Lambda pat exp -> closure src $ do
     pat <- generatePat pat
     exp <- generateExp exp
-    let ty = phantom (TypeFn (view annotation pat) (view annotation exp))
+    let ty = unsourced (TypeFn (view annotation pat) (view annotation exp))
     return (ty :< Lambda pat exp)
 
   Let bind exp -> scope src $ do
@@ -378,12 +378,12 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
     Integer n
       -> generateInteger src n
     Bool _
-      -> return (phantom (TypeCon (mkName "Bool")))
+      -> return (unsourced (TypeCon (mkName "Bool")))
     Char _
-      -> return (phantom (TypeCon (mkName "Char")))
+      -> return (unsourced (TypeCon (mkName "Char")))
     String _ -> do
       op <- lift $ freshTypeUni View
-      return (phantom (TypeApplyOp op (phantom (TypeCon (mkName "String")))))
+      return (unsourced (TypeApplyOp op (unsourced (TypeCon (mkName "String")))))
 
   Read name exp -> do
     (rename, refName, refType) <- readVar src name
@@ -398,13 +398,13 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
     -- Uses within the read are of the reference, not of the variable itself, so the use count is restored.
     lift $ (checkState . typeState . varEnv) %= Map.adjust (const (set usedCount (view usedCount usage0) usage1, qTy)) rename
     let ty = view annotation exp
-    require $ (src, TypeReasonRead name) :< Requirement (phantom (TypeIsRefFree ty refName))
+    require $ (src, TypeReasonRead name) :< Requirement (unsourced (TypeIsRefFree ty refName))
     return (ty :< Read rename exp)
 
   Pair exp1 exp2 -> do
     exp1 <- generateExp exp1
     exp2 <- generateExp exp2
-    let ty = phantom (TypePair (view annotation exp1) (view annotation exp2))
+    let ty = unsourced (TypePair (view annotation exp1) (view annotation exp2))
     return (ty :< Pair exp1 exp2)
 
   Seq exp1 exp2 -> do
@@ -415,7 +415,7 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
   Sig exp ty -> do
     exp <- generateExp exp
     ty <- generate ty
-    require $ (src, TypeReasonSignature ty) :< Requirement (phantom (TypeIsSub (view annotation exp) ty))
+    require $ (src, TypeReasonSignature ty) :< Requirement (unsourced (TypeIsSub (view annotation exp) ty))
     return (ty :< Sig exp ty)
 
   Switch alts -> do
@@ -429,14 +429,14 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
       generateSwitch [] = return []
       generateSwitch ((cond, exp) : alts) = do
         cond <- generateExp cond
-        require $ (view source cond, TypeReasonSwitchCondition) :< Requirement (phantom (TypeIsEq (view annotation cond) (phantom (TypeCon (mkName "Bool")))))
+        require $ (view source cond, TypeReasonSwitchCondition) :< Requirement (unsourced (TypeIsEq (view annotation cond) (unsourced (TypeCon (mkName "Bool")))))
         (exp, alts) <- case alts of
           [] -> (\exp -> (exp, [])) <$> generateExp exp
           _  -> join src (generateExp exp) (generateSwitch alts)
         return ((cond, exp) : alts)
 
   Unit -> do
-    let ty = phantom TypeUnit
+    let ty = unsourced TypeUnit
     return (ty :< Unit)
 
   Var name -> do
@@ -446,7 +446,7 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
       Just (rename, _, qTy) | rename `Set.member` globals -> do
         -- A global is immortal and immutable, so it is never consumed: a use of a global is a read with a static lifetime.
         (ty, subst) <- specializeQType src name qTy
-        let ty' = phantom (TypeApplyOp staticRef ty)
+        let ty' = unsourced (TypeApplyOp staticRef ty)
         case subst of
           Just subst -> return (ty' :< Specialize ((src, ty') :< Var rename) subst)
           Nothing    -> return (ty' :< Var rename)
@@ -473,14 +473,14 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
 
 equals :: (IsTerm a, Annotation TypeCheck a ~ Annotated TypeCheck Type) => [Annotated TypeCheck a] -> TypeReason -> TypeM (Annotated TypeCheck Type)
 equals exps = equals' $ map (\((src, ty) :< _) -> (src, ty)) exps where
-  equals' :: [(Source, Annotated TypeCheck Type)] -> TypeReason -> TypeM (Annotated TypeCheck Type)
-  equals' ((_, ty):tys) reason = requires [ (src, reason) :< Requirement (phantom (TypeIsEq ty ty')) | (src, ty') <- tys ] >> return ty
+  equals' :: [(Maybe Source, Annotated TypeCheck Type)] -> TypeReason -> TypeM (Annotated TypeCheck Type)
+  equals' ((_, ty):tys) reason = requires [ (src, reason) :< Requirement (unsourced (TypeIsEq ty ty')) | (src, ty') <- tys ] >> return ty
 
 generateBind :: Annotated KindCheck Bind -> TypeM (Annotated TypeCheck Bind)
 generateBind (a@(src, _) :< Bind pat exp) = do
   exp <- generateExp exp
   pat <- generatePat pat
-  require $ (src, TypeReasonBind pat exp) :< Requirement (phantom (TypeIsEq (view annotation pat) (view annotation exp)))
+  require $ (src, TypeReasonBind pat exp) :< Requirement (unsourced (TypeIsEq (view annotation pat) (view annotation exp)))
   return (a :< Bind pat exp)
 
 generateAlt :: (Annotated KindCheck Pat, Annotated KindCheck Exp) -> TypeM (Annotated TypeCheck Pat, Annotated TypeCheck Exp)
@@ -516,7 +516,7 @@ generatePat' wrap ((src, _) :< pat) = (\(ty, pat, aliased) -> (ty, (src, wrap ty
       (_ :< TypeFn argTy retTy) -> do
         layer <- freshLayer
         (patArgTy, pat, aliased) <- generatePat' (wrap . layer) pat
-        require $ (src, TypeReasonConstructor name) :< Requirement (phantom (TypeIsEq patArgTy argTy))
+        require $ (src, TypeReasonConstructor name) :< Requirement (unsourced (TypeIsEq patArgTy argTy))
         return (layer retTy, PatData name pat, aliased)
       _ -> lift $ throwAt TypeCheck src $ "missing argument in constructor pattern " <> pretty name
 
@@ -538,20 +538,20 @@ generatePat' wrap ((src, _) :< pat) = (\(ty, pat, aliased) -> (ty, (src, wrap ty
 
   -- TODO think about how view literals would work, e.g. x@"abc"
   PatLit lit -> (\ty -> (ty, PatLit lit, False)) <$> case lit of
-    Bool _    -> return (phantom (TypeCon (mkName "Bool")))
-    Char _    -> return (phantom (TypeCon (mkName "Char")))
+    Bool _    -> return (unsourced (TypeCon (mkName "Bool")))
+    Char _    -> return (unsourced (TypeCon (mkName "Char")))
     Integer n -> generateInteger src n
-    String _  -> return (phantom (TypeCon (mkName "String")))
+    String _  -> return (unsourced (TypeCon (mkName "String")))
 
   PatPair pat1 pat2 -> do
     layer <- freshLayer
     (ty1, pat1, aliased1) <- generatePat' (wrap . layer) pat1
     (ty2, pat2, aliased2) <- generatePat' (wrap . layer) pat2
-    let ty = layer (phantom (TypePair ty1 ty2))
+    let ty = layer (unsourced (TypePair ty1 ty2))
     return (ty, PatPair pat1 pat2, aliased1 || aliased2)
 
   PatUnit -> do
-    let ty = phantom TypeUnit
+    let ty = unsourced TypeUnit
     return (ty, PatUnit, False)
 
   PatVar name -> do
@@ -563,4 +563,4 @@ generatePat' wrap ((src, _) :< pat) = (\(ty, pat, aliased) -> (ty, (src, wrap ty
     freshLayer :: TypeM (Annotated TypeCheck Type -> Annotated TypeCheck Type)
     freshLayer = do
       op <- lift $ freshTypeUni View
-      return $ \ty -> phantom (TypeApplyOp op ty)
+      return $ \ty -> unsourced (TypeApplyOp op ty)

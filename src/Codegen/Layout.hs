@@ -58,15 +58,15 @@ import           Prelude             hiding (null)
 canonType :: Type' -> Builder Type'
 canonType ty = case view value ty of
   TypeApplyOp op t -> case isRef op of
-    Yes -> (\t' -> phantom (TypeApplyOp canonicalRef t')) <$> canonType t
+    Yes -> (\t' -> unsourced (TypeApplyOp canonicalRef t')) <$> canonType t
     No  -> canonType t
     _   -> codegenError ("unresolved view in type " ++ typeName ty)
-  TypePair a b -> (\a' b' -> phantom (TypePair a' b')) <$> canonType a <*> canonType b
-  TypeFn a b   -> (\a' b' -> phantom (TypeFn a' b')) <$> canonType a <*> canonType b
+  TypePair a b -> (\a' b' -> unsourced (TypePair a' b')) <$> canonType a <*> canonType b
+  TypeFn a b   -> (\a' b' -> unsourced (TypeFn a' b')) <$> canonType a <*> canonType b
   TypeUnit     -> return ty
   TypeCon _    -> return ty
   TypeApply _ _ -> case unapplyTypeCon ty of
-    Just (n, [a]) | n == mkName "Array" -> (\a' -> phantom (TypeApply (phantom (TypeCon n)) a')) <$> canonType a
+    Just (n, [a]) | n == mkName "Array" -> (\a' -> unsourced (TypeApply (unsourced (TypeCon n)) a')) <$> canonType a
     Just (n, args) -> do
       polys <- lift $ use (lowerState . polyDataDecls)
       specs <- lift $ use (lowerState . specializations)
@@ -74,13 +74,13 @@ canonType ty = case view value ty of
         Just (_ :< DeclTypeData _ _ typePats _) -> do
           let key = map snd (normalizeSubst (zip typePats args))
           case Map.lookup (n, key) specs of
-            Just mono -> return (phantom (TypeCon mono))
+            Just mono -> return (unsourced (TypeCon mono))
             Nothing   -> codegenError ("no specialization of data type " ++ typeName ty)
         _ -> codegenError ("unknown type constructor in " ++ typeName ty)
     Nothing -> codegenError ("unexpected type " ++ typeName ty)
   _ -> codegenError ("unexpected type " ++ typeName ty)
   where
-    canonicalRef = phantom (TypeRef (mkName "r"))
+    canonicalRef = unsourced (TypeRef (mkName "r"))
 
 -- | Whether a type is a reference.
 isRefType :: Type' -> Bool

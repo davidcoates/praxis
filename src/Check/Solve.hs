@@ -72,7 +72,7 @@ type Tree s = TreeT (Annotated s (Constraint s))
 data GoalT x c = Goal x (TreeT c)
   deriving (Functor, Foldable, Traversable)
 
-type Crumb s = (Source, Annotation s (Requirement (Constraint s)))
+type Crumb s = (Maybe Source, Annotation s (Requirement (Constraint s)))
 
 type Crumbs s = [Crumb s]
 
@@ -209,7 +209,7 @@ reduceGoals state reduce = \case
         primary = "\n  | " <> pretty (Colored.Style Colored.Bold ("primary cause: " :: Colored String))
         secondary = "\n  | " <> (if length crumbs > 1 then "secondary causes:\n  | - " else "secondary cause: ")
       printCrumb :: Crumb s -> Colored String
-      printCrumb (src, reason) = pretty reason <> " at " <> pretty (show src)
+      printCrumb (src, reason) = pretty reason <> maybe Colored.Nil (\src -> " at " <> pretty (show src)) src
 
 
 reduceTree :: forall s c m st.

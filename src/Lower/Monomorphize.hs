@@ -61,13 +61,13 @@ run term = case typeof (view value term) of
 
   ProgramT -> do
     ((), local) <- runStateT (monomorphizeProgram term) emptyMonoLocal
-    let program = phantom (Program (view topLevelDecls local))
+    let program = unsourced (Program (view topLevelDecls local))
     display Lower "monomorphized program" program `ifFlag` debug
     return program
 
   ExpT -> do
     (exp, local) <- runStateT (monomorphizeExp term) emptyMonoLocal
-    let program = phantom (Program (view topLevelDecls local))
+    let program = unsourced (Program (view topLevelDecls local))
     display Lower "monomorphized program" program `ifFlag` debug
     display Lower "monomorphized exp" exp `ifFlag` debug
     return (program, exp)
@@ -161,7 +161,7 @@ isPolymorphic _                                               = False
 normalizeSubst :: Substitution TypeCheck -> Substitution TypeCheck
 normalizeSubst = map normPair
   where
-    canonicalRef = phantom (TypeRef (mkName "r"))
+    canonicalRef = unsourced (TypeRef (mkName "r"))
     normPair (pat, ty) = case view value pat of
       TypePatVar Ref _  -> (pat, canonicalRef)
       TypePatVar View _ -> case view value ty of
@@ -202,11 +202,11 @@ specialize name subst = do
 specializeDeclTerm :: Name -> Substitution TypeCheck -> Annotated TypeCheck DeclTerm -> MonoM (Annotated Lower Decl)
 specializeDeclTerm monoName subst (_ :< DeclTermVar _ qTy bodyExp) = do
   monoTy <- forM qTy $ \qt -> case view value qt of
-    Poly _ _ ty -> phantom . Mono <$> applySubst subst ty
-    Mono ty     -> return (phantom (Mono ty))
+    Poly _ _ ty -> unsourced . Mono <$> applySubst subst ty
+    Mono ty     -> return (unsourced (Mono ty))
   monoBody <- applySubst subst bodyExp >>= monomorphizeExp
   monoQTy  <- traverse monomorphize monoTy
-  return (phantom (DeclTerm (phantom (DeclTermVar monoName monoQTy monoBody))))
+  return (unsourced (DeclTerm (unsourced (DeclTermVar monoName monoQTy monoBody))))
 
 -- | Look up or create the monomorphic name for a specialization of a polymorphic data type.
 specializeDataType :: Name -> Substitution TypeCheck -> MonoM Name
@@ -244,7 +244,7 @@ specializeDataType dataName subst = do
             Just (n, args) ->
               let normalizedArgs = map snd (normalizeSubst (zip typePats args))
               in  Map.lookup (n, normalizedArgs) specializationMap <&> \monoName ->
-                    phantom (TypeCon monoName)
+                    unsourced (TypeCon monoName)
             Nothing -> Nothing
           applyRewrites :: IsTerm a => Annotated TypeCheck a -> Annotated TypeCheck a
           applyRewrites = sub (embedSub rewriteTy)
@@ -253,15 +253,15 @@ specializeDataType dataName subst = do
       let (_ :< DeclTypeData _ _ _ specCons) = applyRewrites specData
           monoCons = zipWith
             (\((srcCon, _) :< DataCon _ argTy) monoConName ->
-              let monoConQTy = phantom (Mono (phantom (TypeFn argTy (phantom (TypeCon monoDataName)))))
+              let monoConQTy = unsourced (Mono (unsourced (TypeFn argTy (unsourced (TypeCon monoDataName)))))
               in  (srcCon, monoConQTy) :< DataCon monoConName argTy)
             specCons monoConNames
           monoDecl :: Annotated TypeCheck DeclType
-          monoDecl = phantom (DeclTypeData mode monoDataName [] monoCons)
+          monoDecl = unsourced (DeclTypeData mode monoDataName [] monoCons)
 
       -- Cast to Lower stage and emit
       monoDecl' <- monomorphize monoDecl
-      topLevelDecls %= (++ [phantom (DeclType monoDecl')])
+      topLevelDecls %= (++ [unsourced (DeclType monoDecl')])
 
       return monoDataName
 

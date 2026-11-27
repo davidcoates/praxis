@@ -157,7 +157,7 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
       case affine of
         Unknown  -> return skip
         No       -> error "unnormalized"
-        _        -> return $ subgoals [ Subgoal (a :< TypeIsEq op (phantom TypeIdentityOp)), Subgoal (a :< TypeIsValue ty) ]
+        _        -> return $ subgoals [ Subgoal (a :< TypeIsEq op (unsourced TypeIdentityOp)), Subgoal (a :< TypeIsValue ty) ]
     TypeVar Plain _ -> return contradiction
     TypeUni Plain _ -> return skip
     _               -> return tautology
@@ -169,13 +169,13 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
       -> return skip
 
   TypeIsInstance Integral ty | disambiguate
-    -> return $ subgoals [ Subgoal (a :< TypeIsEq ty (phantom (TypeCon (mkName "I32")))) ]
+    -> return $ subgoals [ Subgoal (a :< TypeIsEq ty (unsourced (TypeCon (mkName "I32")))) ]
 
   TypeIsInstance cls ty -> case view value ty of
     TypeApplyOp op ty -> do
       let
-        instVal = phantom (TypeIsInstance cls ty)
-        instRef = phantom (TypeIsInstance cls (phantom (TypeApply (phantom (TypeCon (mkName "Ref"))) ty)))
+        instVal = unsourced (TypeIsInstance cls ty)
+        instRef = unsourced (TypeIsInstance cls (unsourced (TypeApply (unsourced (TypeCon (mkName "Ref"))) ty)))
       affine <- isAffine ty
       case (isRef op, affine) of
         (No, _)         -> error "unnormalized"
@@ -271,7 +271,7 @@ is n ty = embedSub f where
 splitTypeOp :: Annotated TypeCheck Type -> (Annotated TypeCheck Type, Annotated TypeCheck Type)
 splitTypeOp ty = case view value ty of
   TypeApplyOp op ty -> (op, ty)
-  _                 -> (phantom TypeIdentityOp, ty)
+  _                 -> (unsourced TypeIdentityOp, ty)
 
 expandTypeOps :: Annotated TypeCheck Type -> Set (Annotated TypeCheck Type)
 expandTypeOps op = case view value op of
@@ -281,9 +281,9 @@ expandTypeOps op = case view value op of
 
 contractTypeOps :: Set (Annotated TypeCheck Type) -> Annotated TypeCheck Type
 contractTypeOps ops = case Set.toList ops of
-  []   -> phantom TypeIdentityOp
+  []   -> unsourced TypeIdentityOp
   [op] -> op
-  _    -> phantom (TypeSetOp ops) -- TODO source is lost
+  _    -> unsourced (TypeSetOp ops) -- TODO source is lost
 
 removeTypeOp :: Annotated TypeCheck Type -> Annotated TypeCheck Type -> Annotated TypeCheck Type
 removeTypeOp op1 op2  = contractTypeOps (expandTypeOps op1 `Set.difference` expandTypeOps op2)
@@ -345,7 +345,7 @@ tryDefault term@((src, _) :< _) = do
       return (name, view value ref)
 
     defaultView name = do
-      lift $ warnAt TypeCheck src $ "underdetermined view " <> pretty name <> ", defaulting to " <> pretty (phantom TypeIdentityOp :: Annotated TypeCheck Type)
+      lift $ warnAt TypeCheck src $ "underdetermined view " <> pretty name <> ", defaulting to " <> pretty (unsourced TypeIdentityOp :: Annotated TypeCheck Type)
       return (name, TypeIdentityOp)
 
   defaultViews <- traverse defaultView (Set.toList (deepTypeUnis (== View) term))
@@ -398,7 +398,7 @@ assumeFromQType boundVars constraints = mapM_ assumeConstraint constraints where
         implied <- case isRef op of
           Yes -> return []
           _   -> instanceConditions cls ty'
-        implied <- traverse (\(a :< TypeIsInstance cls' t) -> normalize (a :< TypeIsInstance cls' (phantom (TypeApplyOp op t)))) implied
+        implied <- traverse (\(a :< TypeIsInstance cls' t) -> normalize (a :< TypeIsInstance cls' (unsourced (TypeApplyOp op t)))) implied
         foldM expandConstraint (Set.insert constraint seen) implied
 
   -- | The constraints which must hold for the type to be an instance (none for a variable, or if there is no instance,
@@ -415,4 +415,4 @@ assumeFromQType boundVars constraints = mapM_ assumeConstraint constraints where
         env <- lift $ use (checkState . instanceEnv)
         return $ case Map.lookup name env >>= Map.lookup cls of
           Just resolver | (_, IsInstanceOnlyIf cs) <- resolver args -> cs
-          _                                                      -> []
+          _                                                         -> []

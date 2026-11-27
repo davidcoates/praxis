@@ -316,7 +316,7 @@ genApply env ty f@((_, fTy) :< fExp) arg = case fExp of
 conFunction :: Name -> Builder Known
 conFunction c = do
   (ci, d, payloadTy) <- lookupCon c
-  let dataTy = phantom (TypeCon (conData ci))
+  let dataTy = unsourced (TypeCon (conData ci))
       k = Known ("con " ++ symbolOf c) payloadTy dataTy
   fns <- use statics
   unless (Map.member (knownSym k) fns) $ do

@@ -19,7 +19,7 @@ import           Control.Applicative (Alternative (..))
 import           Data.Maybe          (fromJust, isJust)
 
 
-newtype Parser a = Parser { runParser :: Parser.Parser (Sourced Token) (Sourced a) }
+newtype Parser a = Parser { runParser :: Parser.Parser (Sourced Token) (Tag (Maybe Source) a) }
 
 instance Syntax Parser where
   f <$> Parser p = Parser ((construct f <$>) <$> p)
@@ -27,7 +27,7 @@ instance Syntax Parser where
   empty = Parser empty
   Parser p <|> Parser q = Parser (p <|> q)
   pure = Parser . pure . pure
-  match f _ = Parser (over value (fromJust . f) <$> Parser.match (\(_ :< t) -> isJust (f t)))
+  match f _ = Parser (over tag Just . over value (fromJust . f) <$> Parser.match (\(_ :< t) -> isJust (f t)))
   expected = Parser . Parser.expected
   direction _ = Syntax.DirectionParse
 
@@ -38,8 +38,8 @@ instance SyntaxT Parser Initial where
 run :: Pretty a => Parser a -> [Sourced Token] -> Praxis a
 run (Parser p) ts = case Parser.run (view value <$> p) ts of
   (Left e, []) -> throw Parse $ "expected " <> pretty e <> " but found EOF"
-  (Left e, (s :< t):_) -> throwAt Parse s $ "expected " <> pretty e <> " but found '" <> pretty t <> "'"
-  (Right x, ((s :< t):_)) -> throwAt Parse s $ "unexpected " <> pretty t
+  (Left e, (s :< t):_) -> throwAt Parse (Just s) $ "expected " <> pretty e <> " but found '" <> pretty t <> "'"
+  (Right x, ((s :< t):_)) -> throwAt Parse (Just s) $ "unexpected " <> pretty t
   (Right x, []) -> return x
 
 parse :: forall a. (IsTerm a, Pretty (Annotated Initial a)) => [Sourced Token] -> Praxis (Annotated Initial a)

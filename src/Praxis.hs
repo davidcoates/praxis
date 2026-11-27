@@ -133,25 +133,19 @@ format stage src message =
       Nothing  -> stageMessage
       Just src -> stageMessage <> " at " <> Colored.Style Bold (Colored.Value (show src))
 
-warn' :: Pretty a => Stage -> Maybe Source -> a -> Praxis ()
-warn' stage src x = (`ifFlag` debug) $ do
+warnAt :: Pretty a => Stage -> Maybe Source -> a -> Praxis ()
+warnAt stage src x = (`ifFlag` debug) $ do
   displayLn $ format stage src (Colored.Style Bold (Colored.Fg Yellow ("warning" :: Colored String))) <> ": " <> pretty x
 
 warn :: Pretty a => Stage -> a -> Praxis ()
-warn stage = warn' stage Nothing
+warn stage = warnAt stage Nothing
 
-warnAt :: Pretty a => Stage -> Source -> a -> Praxis ()
-warnAt stage src = warn' stage (Just src)
-
-throw' :: Pretty a => Stage -> Maybe Source -> a -> Praxis b
-throw' stage src x = do
+throwAt :: Pretty a => Stage -> Maybe Source -> a -> Praxis b
+throwAt stage src x = do
   abort $ format stage src (Colored.Style Bold (Colored.Fg Red ("error" :: Colored String))) <> ": " <> pretty x
 
 throw :: Pretty a => Stage -> a -> Praxis b
-throw stage = throw' stage Nothing
-
-throwAt :: Pretty a => Stage -> Source -> a -> Praxis b
-throwAt stage src = throw' stage (Just src)
+throw stage = throwAt stage Nothing
 
 display :: Pretty a => Stage -> String -> a -> Praxis ()
 display stage info x = do
@@ -205,13 +199,13 @@ freshKindUni :: Praxis (Annotated KindCheck Kind)
 freshKindUni = do
   (k:ks) <- use (fresh . freshKindUnis)
   fresh . freshKindUnis .= ks
-  return (phantom (KindUni (mkName k)))
+  return (unsourced (KindUni (mkName k)))
 
 freshRef :: Praxis (Annotated TypeCheck Type)
 freshRef = do
   (l:ls) <- use (fresh . freshRefs)
   fresh . freshRefs .= ls
-  return $ phantom (TypeRef (mkName l))
+  return $ unsourced (TypeRef (mkName l))
 
 freshTypeUni :: Flavor -> Praxis (Annotated TypeCheck Type)
 freshTypeUni f = case f of
@@ -224,7 +218,7 @@ freshTypeUni f = case f of
     freshTypeUni' freshTypeUnis kind = do
       (x:xs) <- use (fresh . freshTypeUnis)
       fresh . freshTypeUnis .= xs
-      return (phantom (TypeUni f (mkName x)))
+      return (unsourced (TypeUni f (mkName x)))
 
 freshVar :: Name -> Praxis Name
 freshVar (Name s _) = do

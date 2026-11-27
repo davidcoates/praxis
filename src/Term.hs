@@ -45,7 +45,7 @@ module Term
   , Annotated
   , source
   , annotation
-  , phantom
+  , unsourced
 
   , isTypeOp
   ) where
@@ -285,16 +285,16 @@ type family Annotation (s :: Stage) a where
   Annotation Lower Pat = Annotated TypeCheck Type
   Annotation s a = ()
 
-type Annotated (s :: Stage) a = Tag (Source, Annotation s a) (a s)
+type Annotated (s :: Stage) a = Tag (Maybe Source, Annotation s a) (a s)
 
-source :: Functor f => (Source -> f Source) -> Annotated s a -> f (Annotated s a)
+source :: Functor f => (Maybe Source -> f (Maybe Source)) -> Annotated s a -> f (Annotated s a)
 source = tag . first
 
 annotation :: Functor f => (Annotation s a -> f (Annotation s a)) -> Annotated s a -> f (Annotated s a)
 annotation = tag . second
 
-phantom :: (Annotation s a ~ ()) => (a s) -> Annotated s a
-phantom x = (Phantom, ()) :< x
+unsourced :: (Annotation s a ~ ()) => (a s) -> Annotated s a
+unsourced x = (Nothing, ()) :< x
 
 data TypeReason
   = TypeReasonApply (Annotated TypeCheck Exp) (Annotated TypeCheck Exp)

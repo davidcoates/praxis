@@ -82,7 +82,7 @@ resolveInstance env assumptions = go Set.empty where
 
   go :: Set (TypeInstance, Annotated TypeCheck Type) -> TypeInstance -> Annotated TypeCheck Type -> Truth
   go seen cls ty
-    | phantom (TypeIsInstance cls ty) `Set.member` assumptions = Yes
+    | unsourced (TypeIsInstance cls ty) `Set.member` assumptions = Yes
     | (cls, ty) `Set.member` seen = Yes
     | otherwise = case view value ty of
         TypeApplyOp op ty' -> truthIf (isRef op) (con (mkName "Ref") [ty']) (go seen cls ty')

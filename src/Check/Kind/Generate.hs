@@ -47,14 +47,14 @@ generate term = ($ term) $ case typeof (view value term) of
     auto :: (IsTerm a, Annotation Parse a ~ Annotation KindCheck a) => Annotated Parse a -> KindM (Annotated KindCheck a)
     auto = value (recurseTerm generate)
 
-introCon :: Source -> Name -> Annotated KindCheck Kind -> KindM ()
+introCon :: Maybe Source -> Name -> Annotated KindCheck Kind -> KindM ()
 introCon src name kind = do
   entry <- lift $ (checkState . kindState . typeConEnv) `uses` Map.lookup name
   case entry of
     Just _ -> lift $ throwAt KindCheck src $ "type " <> pretty name <> " redeclared"
     _      -> lift $ checkState . kindState . typeConEnv %= Map.insert name kind
 
-introVar :: Source -> Flavor -> Name -> Annotated KindCheck Kind -> KindM Name
+introVar :: Maybe Source -> Flavor -> Name -> Annotated KindCheck Kind -> KindM Name
 introVar src flavor name kind = do
   rename <- lift $ freshVar name
   typeVarRenameLocal %= Map.insert name rename
@@ -62,14 +62,14 @@ introVar src flavor name kind = do
   typeVarEnvLocal %= Map.insert rename (flavor, kind)
   return rename
 
-lookupCon :: Source -> Name -> KindM (Annotated KindCheck Kind)
+lookupCon :: Maybe Source -> Name -> KindM (Annotated KindCheck Kind)
 lookupCon src name = do
   entry <- lift $ (checkState . kindState . typeConEnv) `uses` Map.lookup name
   case entry of
     Just kind -> return kind
     Nothing   -> lift $ throwAt KindCheck src $ "type " <> pretty name <> " is not in scope"
 
-lookupVar :: Source -> Flavor -> Name -> KindM (Name, Annotated KindCheck Kind)
+lookupVar :: Maybe Source -> Flavor -> Name -> KindM (Name, Annotated KindCheck Kind)
 lookupVar src flavor name = do
   entry <- (typeVarRenameLocal) `uses` Map.lookup name
   let rename = case entry of { Just rename -> rename; Nothing -> name }
@@ -80,7 +80,7 @@ lookupVar src flavor name = do
       | otherwise         -> lift $ throwAt KindCheck src $ "type variable " <> pretty name <> " has the wrong flavor"
     Nothing -> lift $ throwAt KindCheck src $ "type variable " <> pretty name <> " is not in scope"
 
-checkDistinct :: Source -> [Annotated s TypePat] -> KindM ()
+checkDistinct :: Maybe Source -> [Annotated s TypePat] -> KindM ()
 checkDistinct src typePats = do
   let names = map (\(_ :< TypePatVar _ name) -> name) typePats
   unless (isDistinct names) $ lift $ throwAt KindCheck src ("type variables are not distinct" :: String)
@@ -99,15 +99,15 @@ generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> cas
       ty2 <- generateType ty2
       argKind <- lift freshKindUni
       retKind <- lift freshKindUni
-      require $ (src, KindReasonTypeApply ty1 ty2) :< Requirement (phantom (KindIsEq (view annotation ty1) (phantom (KindFn argKind retKind))))
-      require $ (src, KindReasonTypeApply ty1 ty2) :< Requirement (phantom (KindIsSub (view annotation ty2) argKind))
+      require $ (src, KindReasonTypeApply ty1 ty2) :< Requirement (unsourced (KindIsEq (view annotation ty1) (unsourced (KindFn argKind retKind))))
+      require $ (src, KindReasonTypeApply ty1 ty2) :< Requirement (unsourced (KindIsSub (view annotation ty2) argKind))
       return (retKind :< TypeApply ty1 ty2)
 
     TypeApplyOp ty1 ty2 -> do
       ty1 <- generateType ty1
       ty2 <- generateType ty2
-      require $ (src, KindReasonTypeApplyOp ty1 ty2) :< Requirement (phantom (KindIsEq (view annotation ty2) (phantom KindType)))
-      return (phantom KindType :< TypeApplyOp ty1 ty2)
+      require $ (src, KindReasonTypeApplyOp ty1 ty2) :< Requirement (unsourced (KindIsEq (view annotation ty2) (unsourced KindType)))
+      return (unsourced KindType :< TypeApplyOp ty1 ty2)
 
     TypeCon con -> do
       kind <- lookupCon src con
@@ -116,14 +116,14 @@ generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> cas
     TypeFn ty1 ty2 -> do
       ty1 <- generateType ty1
       ty2 <- generateType ty2
-      require $ (src, KindReasonType ty1) :< Requirement (phantom (KindIsEq (view annotation ty1) (phantom KindType)))
-      require $ (src, KindReasonType ty2) :< Requirement (phantom (KindIsEq (view annotation ty2) (phantom KindType)))
-      return (phantom KindType :< TypeFn ty1 ty2)
+      require $ (src, KindReasonType ty1) :< Requirement (unsourced (KindIsEq (view annotation ty1) (unsourced KindType)))
+      require $ (src, KindReasonType ty2) :< Requirement (unsourced (KindIsEq (view annotation ty2) (unsourced KindType)))
+      return (unsourced KindType :< TypeFn ty1 ty2)
 
     TypeUnit -> do
-      return (phantom KindType :< TypeUnit)
+      return (unsourced KindType :< TypeUnit)
 
-    TypeIdentityOp -> return (phantom KindView :< TypeIdentityOp)
+    TypeIdentityOp -> return (unsourced KindView :< TypeIdentityOp)
 
     TypeSetOp tys -> do
       tys <- traverse generateType (Set.toList tys)
@@ -136,14 +136,14 @@ generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> cas
       traverse checkRefOrView tys
       let
         isRef = all (\op -> case view value (view annotation op) of { KindRef -> True; KindView -> False }) tys
-      return (phantom (if isRef then KindRef else KindView) :< TypeSetOp (Set.fromList tys))
+      return (unsourced (if isRef then KindRef else KindView) :< TypeSetOp (Set.fromList tys))
 
     TypePair ty1 ty2 -> do
       ty1 <- generateType ty1
       ty2 <- generateType ty2
-      require $ (src, KindReasonType ty1) :< Requirement (phantom (KindIsEq (view annotation ty1) (phantom KindType)))
-      require $ (src, KindReasonType ty2) :< Requirement (phantom (KindIsEq (view annotation ty2) (phantom KindType)))
-      return (phantom KindType :< TypePair ty1 ty2)
+      require $ (src, KindReasonType ty1) :< Requirement (unsourced (KindIsEq (view annotation ty1) (unsourced KindType)))
+      require $ (src, KindReasonType ty2) :< Requirement (unsourced (KindIsEq (view annotation ty2) (unsourced KindType)))
+      return (unsourced KindType :< TypePair ty1 ty2)
 
     TypeVar flavor var -> do
       (var, kind) <- lookupVar src flavor var
@@ -158,11 +158,11 @@ generateTypePat typePat@((src, _) :< TypePatVar f var) = case f of
     kind <- lift freshKindUni
     var <- introVar src Plain var kind
     let typePat = (src, kind) :< TypePatVar f var
-    require $ (src, KindReasonTypePat typePat) :< Requirement (phantom (KindIsPlain kind))
+    require $ (src, KindReasonTypePat typePat) :< Requirement (unsourced (KindIsPlain kind))
     return typePat
 
   Ref -> do
-    let kind = phantom KindRef
+    let kind = unsourced KindRef
     var <- introVar src Ref var kind
     let typePat = (src, kind) :< TypePatVar f var
     return typePat
@@ -171,11 +171,11 @@ generateTypePat typePat@((src, _) :< TypePatVar f var) = case f of
     kind <- lift freshKindUni
     var <- introVar src Value var kind
     let typePat = (src, kind) :< TypePatVar f var
-    require $ (src, KindReasonTypePat typePat) :< Requirement (phantom (KindIsPlain kind))
+    require $ (src, KindReasonTypePat typePat) :< Requirement (unsourced (KindIsPlain kind))
     return typePat
 
   View -> do
-    let kind = phantom KindView
+    let kind = unsourced KindView
     var <- introVar src View var kind
     let typePat = (src, kind) :< TypePatVar f var
     return typePat
@@ -185,7 +185,7 @@ generateDataCon :: Annotated Parse DataCon -> KindM (Annotated KindCheck DataCon
 generateDataCon (a@(src, _) :< DataCon name arg) = do
   arg <- generate arg
   let dataCon = (a :< DataCon name arg)
-  require $ (src, KindReasonType arg) :< Requirement (phantom (KindIsEq (view annotation arg) (phantom KindType))) -- TODO should just match kind of data type?
+  require $ (src, KindReasonType arg) :< Requirement (unsourced (KindIsEq (view annotation arg) (unsourced KindType))) -- TODO should just match kind of data type?
   return dataCon
 
 
@@ -228,9 +228,9 @@ generateDeclType' forwardKind ((src, _) :< ty) = case ty of
     let
       mkKind :: [Annotated KindCheck TypePat] -> Annotated KindCheck Kind
       mkKind args = case args of
-        []         -> phantom KindType
-        (arg:args) -> phantom (KindFn (view annotation arg) (mkKind args))
-    require $ (src, KindReasonData name args) :< Requirement (phantom (kind `KindIsEq` mkKind args))
+        []         -> unsourced KindType
+        (arg:args) -> unsourced (KindFn (view annotation arg) (mkKind args))
+    require $ (src, KindReasonData name args) :< Requirement (unsourced (kind `KindIsEq` mkKind args))
     let
       deduce :: (Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint) -> [Annotated TypeCheck Type] -> (InstanceOrigin, Instance)
       -- FIXME: remove cast
@@ -259,7 +259,7 @@ generateDeclType' forwardKind ((src, _) :< ty) = case ty of
     return $ (src, kind) :< DeclTypeData mode name args alts
 
   DeclTypeEnum name alts -> do
-    let kind = phantom KindType
+    let kind = unsourced KindType
     introCon src name kind
     let
       instances = Map.fromList

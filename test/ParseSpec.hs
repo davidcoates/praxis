@@ -150,6 +150,17 @@ parse error at 2:1: expected expression but found ';'
 parse error: expected program but found EOF
 |]
 
+    describe "at a block closed by the end of input" $ do
+
+      let program = trim [r|
+x = case 1 of
+  0 ->
+|]
+
+      it "does not parse" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+parse error at 2:7: expected expression but found '}'
+|]
+
 
   describe "East Asian width" $ do
 

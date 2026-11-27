@@ -66,7 +66,7 @@ emit decl = modify (++ [decl])
 run :: Annotated Lower Program -> Praxis (Annotated Lower Program)
 run (_ :< Program decls) = do
   decls' <- concat <$> mapM convertTopDecl decls
-  let result = phantom (Program decls')
+  let result = unsourced (Program decls')
   display Lower "lifted program" result `ifFlag` debug
   return result
 
@@ -75,7 +75,7 @@ run (_ :< Program decls) = do
 runExp :: Annotated Lower Program -> Annotated Lower Exp -> Praxis (Annotated Lower Program, Annotated Lower Exp)
 runExp (_ :< Program decls) exp = do
   (exp', liftedDecls) <- runStateT (convertExp (emptyEnv (mkName "it")) exp) []
-  let result = phantom (Program (decls ++ liftedDecls))
+  let result = unsourced (Program (decls ++ liftedDecls))
   display Lower "lifted program" result `ifFlag` debug
   display Lower "lifted exp" exp' `ifFlag` debug
   return (result, exp')
@@ -149,7 +149,7 @@ convertExp env ((src, ty) :< exp) = case exp of
   Where body decls -> do
     (env', binds) <- foldM whereDecl (env, []) decls
     body' <- convertExp env' body
-    let mkLet (name, rhs) body = (src, view annotation body) :< Let (phantom (Bind ((Phantom, view annotation rhs) :< PatVar name) rhs)) body
+    let mkLet (name, rhs) body = (src, view annotation body) :< Let (unsourced (Bind ((Nothing, view annotation rhs) :< PatVar name) rhs)) body
     return (foldr mkLet body' binds)
 
   Let (b :< Bind pat rhs) body -> do
@@ -211,32 +211,32 @@ liftFunction code fnTy caps fn = do
           TypeFn argTy retTy -> (argTy, retTy)
           _                  -> error "expected a function type"
         capsTy = tupleType (map snd caps)
-        paramTy = phantom (TypePair capsTy argTy)
-        liftedTy = phantom (TypeFn paramTy retTy)
+        paramTy = unsourced (TypePair capsTy argTy)
+        liftedTy = unsourced (TypeFn paramTy retTy)
       body <- case view value fn of
-        Lambda pat body -> return (Lambda ((Phantom, paramTy) :< PatPair (tuplePat caps) pat) body)
+        Lambda pat body -> return (Lambda ((Nothing, paramTy) :< PatPair (tuplePat caps) pat) body)
         Cases alts -> do
           arg <- lift $ freshVar (mkName "arg")
-          let scrut = (Phantom, argTy) :< Var arg
-          return (Lambda ((Phantom, paramTy) :< PatPair (tuplePat caps) ((Phantom, argTy) :< PatVar arg)) ((Phantom, retTy) :< Case scrut alts))
+          let scrut = (Nothing, argTy) :< Var arg
+          return (Lambda ((Nothing, paramTy) :< PatPair (tuplePat caps) ((Nothing, argTy) :< PatVar arg)) ((Nothing, retTy) :< Case scrut alts))
         _ -> error "expected a function"
-      return (liftedTy, (Phantom, liftedTy) :< body)
-  emit $ phantom (DeclTerm (phantom (DeclTermVar code (Just (phantom (Mono (castType liftedTy)))) body)))
+      return (liftedTy, (Nothing, liftedTy) :< body)
+  emit $ unsourced (DeclTerm (unsourced (DeclTermVar code (Just (unsourced (Mono (castType liftedTy)))) body)))
   return Lifted { liftedName = code, liftedType = liftedTy, liftedCaptures = caps }
 
 -- | A reference to a lifted function as a value.
-reference :: Source -> Type' -> Lifted -> Annotated Lower Exp
+reference :: Maybe Source -> Type' -> Lifted -> Annotated Lower Exp
 reference src ty l = case liftedCaptures l of
   []   -> (src, ty) :< Var (liftedName l)
-  caps -> (src, ty) :< Closure [ (name, phantom (Mono (castType t))) | (name, t) <- caps ] ((Phantom, liftedType l) :< Var (liftedName l))
+  caps -> (src, ty) :< Closure [ (name, unsourced (Mono (castType t))) | (name, t) <- caps ] ((Nothing, liftedType l) :< Var (liftedName l))
 
 -- | A direct call to a lifted function.
-call :: Source -> Type' -> Lifted -> Annotated Lower Exp -> Annotated Lower Exp
+call :: Maybe Source -> Type' -> Lifted -> Annotated Lower Exp -> Annotated Lower Exp
 call src ty l arg = (src, ty) :< Apply code arg' where
-  code = (Phantom, liftedType l) :< Var (liftedName l)
+  code = (Nothing, liftedType l) :< Var (liftedName l)
   arg' = case liftedCaptures l of
     []   -> arg
-    caps -> (Phantom, phantom (TypePair (tupleType (map snd caps)) (view annotation arg))) :< Pair (tupleExp caps) arg
+    caps -> (Nothing, unsourced (TypePair (tupleType (map snd caps)) (view annotation arg))) :< Pair (tupleExp caps) arg
 
 closureCode :: Annotated Lower Exp -> Annotated Lower Exp
 closureCode (_ :< Closure _ code) = code
@@ -250,19 +250,19 @@ uncaptures caps = [ (name, uncastType t) | (name, _ :< Mono t) <- caps ]
 
 -- | Captured values are packed in to a right-nested tuple.
 tupleType :: [Type'] -> Type'
-tupleType []       = phantom TypeUnit
+tupleType []       = unsourced TypeUnit
 tupleType [t]      = t
-tupleType (t : ts) = phantom (TypePair t (tupleType ts))
+tupleType (t : ts) = unsourced (TypePair t (tupleType ts))
 
 tuplePat :: Captures -> Annotated Lower Pat
-tuplePat []             = (Phantom, phantom TypeUnit) :< PatUnit
-tuplePat [(n, t)]       = (Phantom, t) :< PatVar n
-tuplePat ((n, t) : cs)  = (Phantom, tupleType (t : map snd cs)) :< PatPair ((Phantom, t) :< PatVar n) (tuplePat cs)
+tuplePat []             = (Nothing, unsourced TypeUnit) :< PatUnit
+tuplePat [(n, t)]       = (Nothing, t) :< PatVar n
+tuplePat ((n, t) : cs)  = (Nothing, tupleType (t : map snd cs)) :< PatPair ((Nothing, t) :< PatVar n) (tuplePat cs)
 
 tupleExp :: Captures -> Annotated Lower Exp
-tupleExp []             = (Phantom, phantom TypeUnit) :< Unit
-tupleExp [(n, t)]       = (Phantom, t) :< Var n
-tupleExp ((n, t) : cs)  = (Phantom, tupleType (t : map snd cs)) :< Pair ((Phantom, t) :< Var n) (tupleExp cs)
+tupleExp []             = (Nothing, unsourced TypeUnit) :< Unit
+tupleExp [(n, t)]       = (Nothing, t) :< Var n
+tupleExp ((n, t) : cs)  = (Nothing, tupleType (t : map snd cs)) :< Pair ((Nothing, t) :< Var n) (tupleExp cs)
 
 
 -- * Free variables

@@ -47,7 +47,7 @@ run :: Annotated Lower Program -> Praxis (Annotated Lower Program)
 run (_ :< Program decls) = do
   isCopy <- isCopyFromEnv
   decls' <- mapM (linearizeDecl isCopy) decls
-  let result = phantom (Program decls')
+  let result = unsourced (Program decls')
   display Lower "linearized program" result `ifFlag` debug
   return result
 
@@ -213,7 +213,7 @@ linearize isCopy x xTy = consume where
         Closure caps code | x `elem` map fst caps -> do
           x' <- freshVar (mkName (nameString x ++ "_copy"))
           let caps' = [ (if name == x then x' else name, t) | (name, t) <- caps ]
-          return (Let (phantom (Bind ((Phantom, xTy) :< PatVar x') (copyOf x xTy))) ((src, ty) :< Closure caps' code))
+          return (Let (unsourced (Bind ((Nothing, xTy) :< PatVar x') (copyOf x xTy))) ((src, ty) :< Closure caps' code))
 
         _ -> retainAll exp
 
@@ -229,7 +229,7 @@ linearize isCopy x xTy = consume where
 
 -- | @e defer drop x@
 dropAfter :: Name -> Type' -> Annotated Lower Exp -> Annotated Lower Exp
-dropAfter x xTy e@((src, ty) :< _) = (src, ty) :< Defer e (inbuiltApply InbuiltDrop (phantom TypeUnit) x xTy)
+dropAfter x xTy e@((src, ty) :< _) = (src, ty) :< Defer e (inbuiltApply InbuiltDrop (unsourced TypeUnit) x xTy)
 
 -- | @copy x@
 copyOf :: Name -> Type' -> Annotated Lower Exp
@@ -237,10 +237,10 @@ copyOf x xTy = inbuiltApply InbuiltCopy xTy x xTy
 
 -- | Apply a polymorphic inbuilt (specialized to the type of the variable) to a variable.
 inbuiltApply :: Inbuilt -> Type' -> Name -> Type' -> Annotated Lower Exp
-inbuiltApply inbuilt retTy x xTy = (Phantom, retTy) :< Apply fn ((Phantom, xTy) :< Var x) where
-  fnTy = phantom (TypeFn xTy retTy)
-  spec = [ (phantom (TypePatVar Plain (mkName "a")), castType xTy) ]
-  fn = (Phantom, fnTy) :< Specialize ((Phantom, fnTy) :< Inbuilt inbuilt) spec
+inbuiltApply inbuilt retTy x xTy = (Nothing, retTy) :< Apply fn ((Nothing, xTy) :< Var x) where
+  fnTy = unsourced (TypeFn xTy retTy)
+  spec = [ (unsourced (TypePatVar Plain (mkName "a")), castType xTy) ]
+  fn = (Nothing, fnTy) :< Specialize ((Nothing, fnTy) :< Inbuilt inbuilt) spec
 
 -- | Types carry no annotation in either stage, so they can be freely cast.
 castType :: Annotated TypeCheck Type -> Annotated Lower Type

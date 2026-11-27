@@ -168,8 +168,8 @@ boundsCheck arr i = do
 -- | The function underlying a composed closure: @((f, g), x) -> f (g x)@.
 composeImpl :: Type' -> Type' -> Type' -> Type' -> Type' -> Builder Known
 composeImpl fTy gTy aTy bTy cTy = do
-  let implTy = phantom (TypeFn (phantom (TypePair (phantom (TypePair fTy gTy)) aTy)) cTy)
-      argTy = phantom (TypePair (phantom (TypePair fTy gTy)) aTy)
+  let implTy = unsourced (TypeFn (unsourced (TypePair (unsourced (TypePair fTy gTy)) aTy)) cTy)
+      argTy = unsourced (TypePair (unsourced (TypePair fTy gTy)) aTy)
   cachedWith inbuiltFns (InbuiltCompose, implTy) "compose" (\name -> Known name argTy cTy) $ \name -> do
     at <- lowerType argTy
     rt <- lowerType cTy

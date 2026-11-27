@@ -59,19 +59,19 @@ initialTypeConEnv = Map.fromList
 
 
 integral :: Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint
-integral t = phantom (TypeIsInstance Integral t)
+integral t = unsourced (TypeIsInstance Integral t)
 
 clone :: Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint
-clone t = phantom (TypeIsInstance Clone t)
+clone t = unsourced (TypeIsInstance Clone t)
 
 drop :: Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint
-drop t = phantom (TypeIsInstance Drop t)
+drop t = unsourced (TypeIsInstance Drop t)
 
 copy :: Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint
-copy t = phantom (TypeIsInstance Copy t)
+copy t = unsourced (TypeIsInstance Copy t)
 
 capture :: Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint
-capture t = phantom (TypeIsInstance Capture t)
+capture t = unsourced (TypeIsInstance Capture t)
 
 initialInstanceEnv :: InstanceEnv
 initialInstanceEnv = Map.fromList

@@ -147,14 +147,21 @@ solve state reduce term = do
             solve' False (term, goals)
 
         TreeSkip
-          | disambiguate -> throwError $ formatError $ "unsolved constraints: " <> separate ", " goals
+          | disambiguate -> let Goal crumbs tree : _ = goals in
+              throwError $ formatError (stageT :: StageT s) $ "unsolved constraint: " <> pretty tree <> printCrumbs (stageT :: StageT s) crumbs
           | otherwise    -> solve' True (term, goals)
 
-    formatError :: Colored String -> String
-    formatError msg = fold $
-      Colored.Value (show (stageToEnum (stageT :: StageT s))) <> " " <>
-      Colored.Style Colored.Bold (Colored.Fg Colored.Red ("error" :: Colored String)) <> ": " <>
-      msg
+formatError :: IsStage s => StageT s -> Colored String -> String
+formatError stage msg = fold $
+  Colored.Value (show (stageToEnum stage)) <> " " <>
+  Colored.Style Colored.Bold (Colored.Fg Colored.Red ("error" :: Colored String)) <> ": " <>
+  msg
+
+printCrumbs :: Pretty (Annotation s (Requirement (Constraint s))) => StageT s -> Crumbs s -> Colored String
+printCrumbs _ (crumb:crumbs) = primary <> printCrumb crumb <> (if null crumbs then Colored.Nil else secondary <> separate "\n  | - " (map printCrumb crumbs)) where
+  primary = "\n  | " <> pretty (Colored.Style Colored.Bold ("primary cause: " :: Colored String))
+  secondary = "\n  | " <> (if length crumbs > 1 then "secondary causes:\n  | - " else "secondary cause: ")
+  printCrumb (src, reason) = pretty reason <> maybe Colored.Nil (\src -> " at " <> pretty (show src)) src
 
 
 data TreeReduction m s = TreeContradiction [Annotated s (Constraint s)] | TreeProgress | TreeSolved (Solution m s) (Crumbs s) | TreeSkip
@@ -185,7 +192,7 @@ reduceGoals state reduce = \case
         Nothing   -> []
     case r1 of
       TreeContradiction trace
-        -> throwError $ formatError $ printTrace trace
+        -> throwError $ formatError (stageT :: StageT s) $ printTrace trace
       TreeProgress -> do
         (goals, r2) <- reduceGoals state reduce goals
         return (goal ++ goals, noskip r2)
@@ -195,21 +202,9 @@ reduceGoals state reduce = \case
         (goals, r2) <- reduceGoals state reduce goals
         return (goal ++ goals, r2)
     where
-      formatError :: Colored String -> String
-      formatError msg = fold $
-        Colored.Value (show (stageToEnum (stageT :: StageT s))) <> " " <>
-        Colored.Style Colored.Bold (Colored.Fg Colored.Red ("error" :: Colored String)) <> ": " <>
-        msg
-
       printTrace :: [Annotated s c] -> Colored String
-      printTrace (c:cs) = "unable to satisfy: "  <> pretty (last (c:cs)) <> derived <> printCrumbs crumbs where
+      printTrace (c:cs) = "unable to satisfy: "  <> pretty (last (c:cs)) <> derived <> printCrumbs (stageT :: StageT s) crumbs where
         derived = if null cs then Colored.Nil else "\n  | derived from: " <> pretty c
-      printCrumbs :: Crumbs s -> Colored String
-      printCrumbs (crumb:crumbs) = primary <> printCrumb crumb <> (if null crumbs then Colored.Nil else secondary <> separate "\n  | - " (map printCrumb crumbs)) where
-        primary = "\n  | " <> pretty (Colored.Style Colored.Bold ("primary cause: " :: Colored String))
-        secondary = "\n  | " <> (if length crumbs > 1 then "secondary causes:\n  | - " else "secondary cause: ")
-      printCrumb :: Crumb s -> Colored String
-      printCrumb (src, reason) = pretty reason <> maybe Colored.Nil (\src -> " at " <> pretty (show src)) src
 
 
 reduceTree :: forall s c m st.

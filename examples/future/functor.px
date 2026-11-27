@@ -1,24 +1,25 @@
 
 interface Functor [?v, f] where
-  map : forall ?v a b. (?v a -> b) -> ?v f a -> f b
+  map : forall a b. (?v a -> b) -> ?v f a -> f b
 
-data List a where
-  Nil
-  Cons (a, List a)
+rec datatype List a = Nil () | Cons (a, List a)
 
 instance forall ?v. Functor [?v, List] where
   map f = cases
-    Nil          -> Nil
-    Cons (x, xs) -> Cons (f x, (map f) xs)
+    Nil ()       -> Nil ()
+    Cons (x, xs) -> Cons (f x, map f xs)
 
-sum : &List Int -> Int
-sum = cases
-  Nil          -> 0
-  Cons (x, xs) -> x + sum xs
+rec
+  sum : forall &r. &r List I32 -> I32
+  sum = cases
+    Nil ()       -> 0
+    Cons (x, xs) -> x + sum xs
 
 main : () -> ()
 main () = do
-  let xs = Cons (1, Cons (2, Cons (3, Nil)))
-  let ys = (map (\x -> x + 1)) &xs
-  print sum &xs
-  print sum &ys
+  let xs = Cons (1, Cons (2, Cons (3, Nil ())))
+  let ys = map (\x -> x + 1) &xs
+  put_int (sum &xs)
+  put_int (sum &ys)
+  drop xs
+  drop ys

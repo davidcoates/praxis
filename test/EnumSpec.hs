@@ -39,3 +39,17 @@ color_to_char = \ [Color] color -> [Char] case [Color] color of
 
   it "evals" $ do
     runEvaluate program "color_to_char Blue" `shouldReturn` "'B'"
+
+  describe "pattern with argument" $ do
+
+    let program = [r|
+enum Color = Red | Green | Blue
+
+is_red : Color -> Bool
+is_red (Red ()) = True
+is_red _ = False
+|]
+
+    it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+type check error at 5:8: unexpected argument in enum pattern Red
+|]

@@ -518,13 +518,13 @@ generatePat' wrap ((src, _) :< pat) = (\(ty, pat, aliased) -> (ty, (src, wrap ty
         (patArgTy, pat, aliased) <- generatePat' (wrap . layer) pat
         require $ (src, TypeReasonConstructor name) :< Requirement (unsourced (TypeIsEq patArgTy argTy))
         return (layer retTy, PatData name pat, aliased)
-      _ -> lift $ throwAt TypeCheck src $ "missing argument in constructor pattern " <> pretty name
+      _ -> lift $ throwAt TypeCheck src $ "unexpected argument in enum pattern " <> pretty name
 
   PatEnum name -> do
     qTy <- lookupCon src name
-    let (_ :< Mono conTy) = qTy
+    (conTy, _) <- specializeQType src name qTy
     case conTy of
-      (_ :< TypeFn _ _) -> lift $ throwAt TypeCheck src $ "unexpected argument in enum pattern " <> pretty name
+      (_ :< TypeFn _ _) -> lift $ throwAt TypeCheck src $ "missing argument in constructor pattern " <> pretty name
       _  -> do
         return (conTy, PatEnum name, False)
 

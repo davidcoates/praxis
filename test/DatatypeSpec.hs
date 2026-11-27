@@ -80,6 +80,19 @@ datatype boxed Boxed a = Boxed a
 datatype boxed Boxed a = [forall a . a -> Boxed a] Boxed a
 |]
 
+    describe "pattern without argument" $ do
+
+      let program = [r|
+datatype boxed Boxed a = Boxed a
+
+f : forall a. Boxed a -> ()
+f Boxed = ()
+|]
+
+      it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+type check error at 5:3: missing argument in constructor pattern Boxed
+|]
+
 
   describe "datatype List (non-rec fails)" $ do
 

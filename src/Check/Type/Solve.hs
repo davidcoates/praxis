@@ -18,11 +18,11 @@ import           Stage
 import           Term
 
 import           Control.Applicative (liftA2)
-import           Control.Monad       (foldM)
+import           Control.Monad       (foldM, join)
 import           Control.Monad.Trans (lift)
 import           Data.List           (foldl', nub, partition, sort)
 import qualified Data.Map.Strict     as Map
-import           Data.Maybe          (fromMaybe)
+import           Data.Maybe          (fromMaybe, listToMaybe)
 import           Data.Set            (Set)
 import qualified Data.Set            as Set
 
@@ -332,20 +332,21 @@ isAffine ty = do
 
 -- Check for undetermined unification variables, default them where possible
 tryDefault :: IsTerm a => Annotated TypeCheck a -> TypeM (Annotated TypeCheck a)
-tryDefault term@((src, _) :< _) = do
+tryDefault term = do
 
   -- TODO could just be a warning, and default to ()?
   let freeTys = deepTypeUnis (\f -> f == Plain || f == Value) term
-  when (not (null freeTys)) $ lift $ throwAt TypeCheck src $ "underdetermined type " <> pretty (Set.elemAt 0 freeTys)
+  when (not (null freeTys)) $ let name = Set.elemAt 0 freeTys in
+    lift $ throwAt TypeCheck (sourceOf name) $ "underdetermined type " <> pretty name
 
   let
     defaultRef name = do
       ref <- lift freshRef
-      lift $ warnAt TypeCheck src $ "underdetermined reference " <> pretty name <> ", defaulting to " <> pretty ref
+      lift $ warnAt TypeCheck (sourceOf name) $ "underdetermined reference " <> pretty name <> ", defaulting to " <> pretty ref
       return (name, view value ref)
 
     defaultView name = do
-      lift $ warnAt TypeCheck src $ "underdetermined view " <> pretty name <> ", defaulting to " <> pretty (unsourced TypeIdentityOp :: Annotated TypeCheck Type)
+      lift $ warnAt TypeCheck (sourceOf name) $ "underdetermined view " <> pretty name <> ", defaulting to " <> pretty (unsourced TypeIdentityOp :: Annotated TypeCheck Type)
       return (name, TypeIdentityOp)
 
   defaultViews <- traverse defaultView (Set.toList (deepTypeUnis (== View) term))
@@ -360,6 +361,16 @@ tryDefault term@((src, _) :< _) = do
       (normalize . sub resolve) term
 
   where
+    sourceOf :: Name -> Maybe Source
+    sourceOf name = join $ listToMaybe [ src | (src, ty) <- typed, name `Set.member` deepTypeUnis (const True) ty ]
+
+    typed :: [(Maybe Source, Annotated TypeCheck Type)]
+    typed = extract (\x -> embedMonoid expType x <> embedMonoid patType x) term where
+      expType :: Annotated TypeCheck Exp -> [(Maybe Source, Annotated TypeCheck Type)]
+      expType ((src, ty) :< _) = [(src, ty)]
+      patType :: Annotated TypeCheck Pat -> [(Maybe Source, Annotated TypeCheck Type)]
+      patType ((src, ty) :< _) = [(src, ty)]
+
     deepTypeUnis :: forall a. IsTerm a => (Flavor -> Bool) -> Annotated TypeCheck a -> Set Name
     deepTypeUnis matchFlavor = deepExtract (embedMonoid f) where
       f (_ :< ty) = case ty of

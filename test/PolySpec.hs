@@ -34,6 +34,16 @@ swap : forall a b . ( a , b ) -> ( b , a ) = \ ( [a] a , [b] b ) -> ( [b] b , [a
       runEvaluate program "swap ((2, 3), 1)" `shouldReturn` "(1, (2, 3))"
       runEvaluate program "swap (\"abc\", 0)" `shouldReturn` "(0, \"abc\")"
 
+    describe "without a signature" $ do
+
+      let program = [r|
+swap (a, b) = (b, a)
+|]
+
+      it "does not type check" $ runPretty (check ProgramT program) `shouldReturn` trim [r|
+type check error at 2:6: underdetermined type ^t0
+|]
+
 
   describe "polymorphic function with constraint (copy)" $ do
 

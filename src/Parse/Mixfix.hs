@@ -13,50 +13,63 @@ import           Data.Array          (bounds, elems, listArray)
 import qualified Data.Array          as Array
 import           Data.Foldable       (asum)
 import           Data.Graph          (Graph, Vertex, reachable, vertices)
+import           Data.List           (minimumBy)
 import           Data.Map.Strict     (Map)
 import qualified Data.Map.Strict     as Map
+import           Data.Ord            (comparing)
 
 import           Control.Applicative (Alternative (..))
 
 
 -- Helper for parsing mixfix operators, respecting associativity and the precedence graph
 
-newtype Parser a = Parser { runParser :: [Annotated Initial Tok] -> [(a, [Annotated Initial Tok])] }
+type Toks = [Annotated Initial Tok]
+
+data Result a = Result
+  { parses  :: [(a, Toks)]
+  , reached :: Toks -- ^ the input from the furthest rejected token on, or all of it if none was rejected
+  }
+
+newtype Parser a = Parser { runParser :: Toks -> Result a }
 
 eof :: Parser ()
 eof = Parser $ \ts -> case ts of
-  [] -> [((), [])]
-  _  -> []
+  [] -> Result [((), [])] []
+  _  -> Result [] ts
 
 match :: (Annotated Initial Tok -> Maybe a) -> Parser a
 match f = Parser $ \ts -> case ts of
-  (t:ts) -> case f t of
-    Just a  -> [(a, ts)]
-    Nothing -> []
-  []     -> []
+  (t:ts') | Just a <- f t -> Result [(a, ts')] ts
+  _                       -> Result [] ts
 
 instance Functor Parser where
-  fmap f p = Parser $ \ts -> [ (f x, ts') | (x, ts') <- runParser p ts ]
+  fmap f p = Parser $ \ts -> let r = runParser p ts in r { parses = [ (f x, ts') | (x, ts') <- parses r ] }
 
 instance Applicative Parser where
-  pure x = Parser $ \ts -> [ (x, ts) ]
-  p <*> q = Parser $ \ts -> [ (f x, ts'') | (f, ts') <- runParser p ts, (x, ts'') <- runParser q ts' ]
+  pure x = Parser $ \ts -> Result [(x, ts)] ts
+  p <*> q = Parser $ \ts ->
+    let
+      r = runParser p ts
+      rs = [ (f, runParser q ts') | (f, ts') <- parses r ]
+    in
+      Result [ (f x, ts'') | (f, r') <- rs, (x, ts'') <- parses r' ] (minimumBy (comparing length) (reached r : map (reached . snd) rs))
 
 instance Alternative Parser where
-  empty = Parser $ \ts -> []
-  a <|> b = Parser $ \ts -> runParser a ts ++ runParser b ts
+  empty = Parser $ \ts -> Result [] ts
+  a <|> b = Parser $ \ts -> let r = runParser a ts; r' = runParser b ts in Result (parses r ++ parses r') (minimumBy (comparing length) [reached r, reached r'])
 
-run :: Maybe Source -> Parser (Annotated Initial Exp) -> [Annotated Initial Tok] -> Praxis (Annotated Initial Exp)
+run :: Maybe Source -> Parser (Annotated Initial Exp) -> Toks -> Praxis (Annotated Initial Exp)
 run src exp ts = case runParser (exp <* eof) ts of
-  []        -> throwAt Parse src ("no mixfix parse" :: String)
-  [(a, [])] -> return a
-  (a:b:_)   -> throwAt Parse src ("ambiguous mixfix parse" :: String) -- TODO provide more information here, say the first two parses?
+  Result [] (t:_)                -> throwAt Parse (view source t) ("unexpected " <> pretty t)
+  Result [] []                   -> throwAt Parse ((\s -> Source (end s) (end s)) <$> src) ("unexpected end of expression" :: String)
+  Result [(a, [])] _             -> return a
+  Result ((a, _) : (b, _) : _) _ -> throwAt Parse src ("ambiguous expression, could be " <> pretty a <> " or " <> pretty b)
 
 -- The transitive closure of a precedence graph
 closure :: Graph -> Graph
 closure g = listArray (bounds g) (map (concatMap (reachable g)) (elems g))
 
-parse :: Maybe Source -> [Annotated Initial Tok] -> Praxis (Annotated Initial Exp)
+parse :: Maybe Source -> Toks -> Praxis (Annotated Initial Exp)
 parse src ts = do
   opNodes <- use (parseState . opState . nodes)
   opDefinitions <- use (parseState . opState . definitions)

@@ -134,6 +134,22 @@ ifthenelse : ( Bool , I32 , I32 ) -> I32 = \ ( c , a , b ) -> if c then a else b
     it "evals" $ do
       runEvaluate program "False <-> True <?> 1 <:> 0" `shouldReturn` "0"
 
+    describe "ambiguous" $ do
+
+      let program = [r|
+operator (_ <:> _) = f
+operator (_ <?> _) = g where
+  precedence below (_ <:> _)
+operator (_ <?> _ <:> _) = h where
+  precedence below (_ <?> _)
+
+x = 1 <?> 2 <:> 3
+|]
+
+      it "does not parse" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
+parse error at 8:5: ambiguous expression, could be g ( 1 , f ( 2 , 3 ) ) or h ( 1 , 2 , 3 )
+|]
+
 
   describe "parse errors" $ do
 
@@ -159,6 +175,16 @@ x = case 1 of
 
       it "does not parse" $ runPretty (parse ProgramT program) `shouldReturn` trim [r|
 parse error at 2:7: expected expression but found '}'
+|]
+
+    describe "in an operator expression" $ do
+
+      it "does not parse" $ runPretty (parse ProgramT "x = 1 + * 2") `shouldReturn` trim [r|
+parse error at 1:9: unexpected *
+|]
+
+      it "does not parse" $ runPretty (parse ProgramT "x = 1 +") `shouldReturn` trim [r|
+parse error at 1:8: unexpected end of expression
 |]
 
 

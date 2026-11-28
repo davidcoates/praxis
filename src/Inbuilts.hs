@@ -20,39 +20,32 @@ import           Stage
 import           Term              hiding (Lit (..), Pair, Unit)
 
 import qualified Data.Map.Strict   as Map
-import           System.IO.Unsafe  (unsafePerformIO)
 import           Text.RawString.QQ
 
 
-runInternal :: Praxis a -> a
-runInternal c = case unsafePerformIO (runPraxis (flags . silent .= True >> c)) of
-  Left e  -> error ("internal computation failed: " ++ e)
-  Right x -> x
-
-kind :: String -> Annotated Kinded Kind
-kind s = cast $ runInternal (Parse.run "<inbuilt>" s)
-
 initialTypeConEnv :: TypeConEnv
 initialTypeConEnv = Map.fromList
-  [ (mkName "Array",    kind "Type -> Type")
-  , (mkName "Bool",     kind "Type")
-  , (mkName "Char",     kind "Type")
-  , (mkName "Fn",       kind "Type -> Type -> Type")
-  , (mkName "I8",       kind "Type")
-  , (mkName "I16",      kind "Type")
-  , (mkName "I32",      kind "Type")
-  , (mkName "I64",      kind "Type")
-  , (mkName "ISize",    kind "Type")
-  , (mkName "Ref",      kind "Type -> Type")
-  , (mkName "String",   kind "Type")
-  , (mkName "U8",       kind "Type")
-  , (mkName "U16",      kind "Type")
-  , (mkName "U32",      kind "Type")
-  , (mkName "U64",      kind "Type")
-  , (mkName "USize",    kind "Type")
-  , (mkName "Unit",     kind "Type")
-  , (mkName "Pair",     kind "Type -> Type -> Type")
-  ]
+  [ (mkName "Array",    fn ty ty)         -- Type -> Type
+  , (mkName "Bool",     ty)               -- Type
+  , (mkName "Char",     ty)               -- Type
+  , (mkName "Fn",       fn ty (fn ty ty)) -- Type -> Type -> Type
+  , (mkName "I8",       ty)               -- Type
+  , (mkName "I16",      ty)               -- Type
+  , (mkName "I32",      ty)               -- Type
+  , (mkName "I64",      ty)               -- Type
+  , (mkName "ISize",    ty)               -- Type
+  , (mkName "Ref",      fn ty ty)         -- Type -> Type
+  , (mkName "String",   ty)               -- Type
+  , (mkName "U8",       ty)               -- Type
+  , (mkName "U16",      ty)               -- Type
+  , (mkName "U32",      ty)               -- Type
+  , (mkName "U64",      ty)               -- Type
+  , (mkName "USize",    ty)               -- Type
+  , (mkName "Unit",     ty)               -- Type
+  , (mkName "Pair",     fn ty (fn ty ty)) -- Type -> Type -> Type
+  ] where
+    ty = unsourced KindType
+    fn k1 k2 = unsourced (KindFn k1 k2)
 
 -- | The storage of the inbuilt type constructors that take arguments.
 initialStorageEnv :: StorageEnv
@@ -138,40 +131,53 @@ initialInstanceEnv = Map.fromList
 
 inbuilts :: [(Inbuilt, Annotated Typed QType)]
 inbuilts =
-  [ (InbuiltAdd,      poly "forall a | a : Integral. (a, a) -> a") -- TODO should be Num, not Integral
-  , (InbuiltSubtract, poly "forall a | a : Integral. (a, a) -> a")
-  , (InbuiltMultiply, poly "forall a | a : Integral. (a, a) -> a")
-  , (InbuiltNegate,   poly "forall a | a : Integral. a -> a")
-  , (InbuiltGetInt,   poly "forall a | a : Integral. () -> a")
-  , (InbuiltGetStr,   poly "() -> String")
-  , (InbuiltPutInt,   poly "forall a | a : Integral. a -> ()")
-  , (InbuiltPutStr,   poly "forall &r. &r String -> ()")
-  , (InbuiltPutStrLn, poly "forall &r. &r String -> ()")
-  , (InbuiltCompose,  poly "forall a b c. (b -> c, a -> b) -> a -> c")
-  , (InbuiltPrint,    poly "forall &r a. &r a -> ()") -- TODO should have Show constraint
-  , (InbuiltNewArray, poly "forall a. (USize, () -> a) -> Array a")
-  , (InbuiltAtArray,  poly "forall &r a. (&r Array a, USize) -> &r a")
-  , (InbuiltLenArray, poly "forall &r a. &r Array a -> USize")
-  , (InbuiltSetArray, poly "forall a. (Array a, USize, a) -> Array a")
-  , (InbuiltNot,      poly "Bool -> Bool")
-  , (InbuiltOr,       poly "(Bool, Bool) -> Bool")
-  , (InbuiltAnd,      poly "(Bool, Bool) -> Bool")
-  , (InbuiltEq,       poly "forall a | a : Integral. (a, a) -> Bool") -- TODO should be Eq, not Integral
-  , (InbuiltNeq,      poly "forall a | a : Integral. (a, a) -> Bool")
-  , (InbuiltLt,       poly "forall a | a : Integral. (a, a) -> Bool") -- TODO should be Ord, not Integral
-  , (InbuiltGt,       poly "forall a | a : Integral. (a, a) -> Bool")
-  , (InbuiltLte,      poly "forall a | a : Integral. (a, a) -> Bool")
-  , (InbuiltGte,      poly "forall a | a : Integral. (a, a) -> Bool")
-  , (InbuiltCopy,     poly "forall a | a : Copy. a -> a")
-  , (InbuiltDrop,     poly "forall a | a : Drop. a -> ()")
-  ]
+  [ (InbuiltAdd,      poly [pa] [integral a] (fn (pair a a) a))                     -- forall a | a : Integral. (a, a) -> a  (TODO should be Num, not Integral)
+  , (InbuiltSubtract, poly [pa] [integral a] (fn (pair a a) a))                     -- forall a | a : Integral. (a, a) -> a
+  , (InbuiltMultiply, poly [pa] [integral a] (fn (pair a a) a))                     -- forall a | a : Integral. (a, a) -> a
+  , (InbuiltNegate,   poly [pa] [integral a] (fn a a))                              -- forall a | a : Integral. a -> a
+  , (InbuiltGetInt,   poly [pa] [integral a] (fn unit a))                           -- forall a | a : Integral. () -> a
+  , (InbuiltGetStr,   mono (fn unit string))                                        -- () -> String
+  , (InbuiltPutInt,   poly [pa] [integral a] (fn a unit))                           -- forall a | a : Integral. a -> ()
+  , (InbuiltPutStr,   poly [pr] [] (fn (op r string) unit))                         -- forall &r. &r String -> ()
+  , (InbuiltPutStrLn, poly [pr] [] (fn (op r string) unit))                         -- forall &r. &r String -> ()
+  , (InbuiltCompose,  poly [pa, pb, pc] [] (fn (pair (fn b c) (fn a b)) (fn a c)))  -- forall a b c. (b -> c, a -> b) -> a -> c
+  , (InbuiltPrint,    poly [pr, pa] [] (fn (op r a) unit))                          -- forall &r a. &r a -> ()  (TODO should have Show constraint)
+  , (InbuiltNewArray, poly [pa] [] (fn (pair usize (fn unit a)) (array a)))         -- forall a. (USize, () -> a) -> Array a
+  , (InbuiltAtArray,  poly [pr, pa] [] (fn (pair (op r (array a)) usize) (op r a))) -- forall &r a. (&r Array a, USize) -> &r a
+  , (InbuiltLenArray, poly [pr, pa] [] (fn (op r (array a)) usize))                 -- forall &r a. &r Array a -> USize
+  , (InbuiltSetArray, poly [pa] [] (fn (pair (array a) (pair usize a)) (array a)))  -- forall a. (Array a, USize, a) -> Array a
+  , (InbuiltNot,      mono (fn bool bool))                                          -- Bool -> Bool
+  , (InbuiltOr,       mono (fn (pair bool bool) bool))                              -- (Bool, Bool) -> Bool
+  , (InbuiltAnd,      mono (fn (pair bool bool) bool))                              -- (Bool, Bool) -> Bool
+  , (InbuiltEq,       poly [pa] [integral a] (fn (pair a a) bool))                  -- forall a | a : Integral. (a, a) -> Bool  (TODO should be Eq, not Integral)
+  , (InbuiltNeq,      poly [pa] [integral a] (fn (pair a a) bool))                  -- forall a | a : Integral. (a, a) -> Bool
+  , (InbuiltLt,       poly [pa] [integral a] (fn (pair a a) bool))                  -- forall a | a : Integral. (a, a) -> Bool  (TODO should be Ord, not Integral)
+  , (InbuiltGt,       poly [pa] [integral a] (fn (pair a a) bool))                  -- forall a | a : Integral. (a, a) -> Bool
+  , (InbuiltLte,      poly [pa] [integral a] (fn (pair a a) bool))                  -- forall a | a : Integral. (a, a) -> Bool
+  , (InbuiltGte,      poly [pa] [integral a] (fn (pair a a) bool))                  -- forall a | a : Integral. (a, a) -> Bool
+  , (InbuiltCopy,     poly [pa] [copy a] (fn a a))                                  -- forall a | a : Copy. a -> a
+  , (InbuiltDrop,     poly [pa] [drop a] (fn a unit))                               -- forall a | a : Drop. a -> ()
+  ] where
+    poly vs cs ty = unsourced (Poly vs cs ty)
+    mono ty = unsourced (Mono ty)
+    var flavor name = (unsourced (TypePatVar flavor (mkName name)), unsourced (TypeVar flavor (mkName name)))
+    (pa, a) = var Plain "a"
+    (pb, b) = var Plain "b"
+    (pc, c) = var Plain "c"
+    (pr, r) = var Ref "r"
+    con name = unsourced (TypeCon (mkName name))
+    array ty = unsourced (TypeApply (con "Array") ty)
+    bool = con "Bool"
+    string = con "String"
+    usize = con "USize"
+    unit = unsourced TypeUnit
+    fn ty1 ty2 = unsourced (TypeFn ty1 ty2)
+    pair ty1 ty2 = unsourced (TypePair ty1 ty2)
+    op o ty = unsourced (TypeApplyOp o ty)
 
 
 initialInbuiltEnv :: InbuiltEnv
 initialInbuiltEnv = Map.fromList [ (mkName (show inbuilt), (inbuilt, qTy)) | (inbuilt, qTy) <- inbuilts ]
-
-poly :: String -> Annotated Typed QType
-poly s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeConEnv >> Parse.run "<inbuilt>" s)
 
 runWithPrelude :: Praxis a -> IO (Either String a)
 runWithPrelude c = runPraxis (importPrelude >> c) where

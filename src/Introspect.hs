@@ -27,12 +27,8 @@ class IsTerm a where
 -- | The term at another stage, with its annotations dropped. Errors unless every annotation at the target stage is ().
 cast :: forall t s a. (IsStage t, IsTerm a) => Annotated s a -> Annotated t a
 cast ((src, _) :< term) = case (stageT :: StageT t, termT :: TermT a) of
-  (KindedT, KindT)          -> recast ()
-  (TypedT, TypeT)           -> recast ()
-  (TypedT, QTypeT)          -> recast ()
-  (TypedT, TypePatT)        -> recast ()
-  (TypedT, TypeConstraintT) -> recast ()
-  _                         -> error ("cast: unexpected term " ++ show (termT :: TermT a))
+  (TypedT, TypeT) -> recast ()
+  _               -> error ("cast: unexpected term " ++ show (termT :: TermT a))
   where
     recast :: Annotation t a -> Annotated t a
     recast a = (src, a) :< runIdentity (recurseTerm (Identity . cast) term)

@@ -113,7 +113,14 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
 
   TypeIsEq op1 op2@(_ :< TypeIdentityOp) -> return $ subgoals [ Subgoal (a :< TypeIsEq op2 op1) ] -- handled by the above case
 
-  TypeIsEq op1 op2 | isTypeOp op1, not (Set.null (typeUnis op1 <> typeUnis op2)) -> return skip
+  TypeIsEq op1 op2 | isTypeOp op1, not (Set.null (typeUnis op1 <> typeUnis op2)) -> do
+    let
+      (unis1, known1) = Set.partition isUni (expandTypeOps op1)
+      (unis2, known2) = Set.partition isUni (expandTypeOps op2)
+      isUni (_ :< TypeUni _ _) = True
+      isUni _                  = False
+      coverable known unis = Set.null known || not (Set.null unis)
+    return $ if coverable (known1 `Set.difference` known2) unis2 && coverable (known2 `Set.difference` known1) unis1 then skip else contradiction
 
   TypeIsEqIfAffine op1 op2 ty -> do
     affine <- isAffine ty

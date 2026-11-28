@@ -360,46 +360,12 @@ instance IsTerm KindConstraint where
 
 instance IsTerm (Requirement TypeConstraint) where
   termT = TypeRequirementT
-  recurseAnnotation s _ f = case s of
-    InitialT   -> trivial
-    ParseT     -> trivial
-    KindCheckT -> trivial
-    TypeCheckT -> \case
-      TypeReasonApply e                -> TypeReasonApply <$> f e
-      TypeReasonBind b                 -> TypeReasonBind <$> f b
-      TypeReasonCaptured n             -> pure (TypeReasonCaptured n)
-      TypeReasonCaseCongruence         -> pure TypeReasonCaseCongruence
-      TypeReasonConstructor n          -> pure (TypeReasonConstructor n)
-      TypeReasonFunctionCongruence n s -> TypeReasonFunctionCongruence n <$> traverse f s
-      TypeReasonHole                   -> pure TypeReasonHole
-      TypeReasonIfCondition            -> pure TypeReasonIfCondition
-      TypeReasonIfCongruence           -> pure TypeReasonIfCongruence
-      TypeReasonIntegerLiteral i       -> pure (TypeReasonIntegerLiteral i)
-      TypeReasonMultiAlias n           -> pure (TypeReasonMultiAlias n)
-      TypeReasonMultiUse n             -> pure (TypeReasonMultiUse n)
-      TypeReasonNotConsumed n          -> pure (TypeReasonNotConsumed n)
-      TypeReasonNotConsumedInBranch n  -> pure (TypeReasonNotConsumedInBranch n)
-      TypeReasonRead n                 -> pure (TypeReasonRead n)
-      TypeReasonSignature t            -> TypeReasonSignature <$> f t
-      TypeReasonSpecialization n       -> pure (TypeReasonSpecialization n)
-      TypeReasonSwitchCondition        -> pure TypeReasonSwitchCondition
-      TypeReasonSwitchCongruence       -> pure TypeReasonSwitchCongruence
+  recurseAnnotation _ _ _ = pure
   recurseTerm f = \case
     Requirement c -> Requirement <$> f c
 
 instance IsTerm (Requirement KindConstraint) where
   termT = KindRequirementT
-  recurseAnnotation s _ f = case s of
-    InitialT   -> trivial
-    ParseT     -> trivial
-    KindCheckT -> \case
-      KindReasonData n a        -> KindReasonData n <$> traverse f a
-      KindReasonDataCon c       -> KindReasonDataCon <$> f c
-      KindReasonQType t         -> KindReasonQType <$> f t
-      KindReasonTypeApply t     -> KindReasonTypeApply <$> f t
-      KindReasonTypeApplyOp t   -> KindReasonTypeApplyOp <$> f t
-      KindReasonType t          -> KindReasonType <$> f t
-      KindReasonTypePat t       -> KindReasonTypePat <$> f t
-    TypeCheckT -> trivial
+  recurseAnnotation _ _ _ = pure
   recurseTerm f = \case
     Requirement c -> Requirement <$> f c

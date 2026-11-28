@@ -121,11 +121,6 @@ solve state reduce term = do
               rewrite :: forall a. (IsTerm a, IsStage s) => Annotated s a -> m (Annotated s a)
               rewrite = normalize . sub resolve
 
-              rewriteCrumbs :: Crumbs s -> m (Crumbs s)
-              rewriteCrumbs = traverse (\(src, reason) -> (\a -> (src, a)) <$> (recurseAnnotation (stageT :: StageT s) (termT :: TermT (Requirement c)) rewrite reason))
-
-            crumbs2 <- rewriteCrumbs crumbs2
-
             let
               affectedByRewrite :: forall a. IsTerm a => Annotated s a -> Bool
               affectedByRewrite term = getAny (extract f term) where
@@ -133,8 +128,7 @@ solve state reduce term = do
                 f x = Any (isJust (resolve x))
 
               rewriteGoal :: Goal s -> m (Goal s)
-              rewriteGoal (Goal crumbs1 tree@(Branch constraint _)) = do
-                crumbs1 <- rewriteCrumbs crumbs1
+              rewriteGoal (Goal crumbs1 tree@(Branch constraint _)) =
                 if affectedByRewrite constraint
                   then do
                     tree <- traverse (recurse rewrite) tree

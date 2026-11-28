@@ -20,7 +20,7 @@ import           Data.Foldable       (foldMap, foldlM)
 import           Data.Graph          (SCC (..), stronglyConnComp)
 import           Data.List           (nub, partition, sort)
 import qualified Data.Map.Strict     as Map
-import           Data.Maybe          (fromMaybe, isJust, mapMaybe)
+import           Data.Maybe          (isJust, mapMaybe)
 import qualified Data.Set            as Set
 import           Prelude             hiding (drop, log)
 
@@ -458,7 +458,7 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
         case entry of
           Just (inbuilt, qTy) -> do
             (ty, subst) <- specializeQType src name qTy
-            return (ty :< Inbuilt inbuilt (fromMaybe [] subst))
+            return (ty :< Inbuilt inbuilt (maybe [] (map snd) subst))
           Nothing -> lift $ throwAt src $ "variable " <> pretty name <> " is not in scope"
 
   Where exp decls -> scope src $ do

@@ -166,7 +166,7 @@ data Exp (s :: Stage)
   | Con Name
   | Defer (Annotated s Exp) (Annotated s Exp)
   | If (Annotated s Exp) (Annotated s Exp) (Annotated s Exp)
-  | Inbuilt Inbuilt (Substitution s)
+  | Inbuilt Inbuilt [Annotated s Type]
   | Lambda (Annotated s Pat) (Annotated s Exp)
   | Let (Annotated s Bind) (Annotated s Exp)
   | Lit Lit

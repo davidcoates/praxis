@@ -130,7 +130,7 @@ evalExp ((src, ty) :< exp) = case exp of
     Value.Bool cond <- evalExp condExp
     if cond then evalExp thenExp else evalExp elseExp
 
-  Inbuilt inbuilt specialization -> evalInbuilt inbuilt specialization
+  Inbuilt inbuilt tys -> evalInbuilt inbuilt tys
 
   Lambda pat exp -> return $ Value.Fn $ \val -> save (evalState . valueEnv) $ forceMatch src val pat >> evalExp exp
 
@@ -167,8 +167,8 @@ evalExp ((src, ty) :< exp) = case exp of
     evalExp exp
 
 
-evalInbuilt :: Inbuilt -> Substitution Typed -> Praxis Value
-evalInbuilt inbuilt specialization = return $ case inbuilt of
+evalInbuilt :: Inbuilt -> [Annotated Type] -> Praxis Value
+evalInbuilt inbuilt tys = return $ case inbuilt of
   InbuiltAdd      -> liftIII (+)
   InbuiltSubtract -> liftIII (-)
   InbuiltMultiply -> liftIII (*)
@@ -196,9 +196,8 @@ evalInbuilt inbuilt specialization = return $ case inbuilt of
   InbuiltOr       -> Value.Fn (\(Value.Pair (Value.Bool a) (Value.Bool b)) -> pure (Value.Bool (a || b)))
   InbuiltAnd      -> Value.Fn (\(Value.Pair (Value.Bool a) (Value.Bool b)) -> pure (Value.Bool (a && b)))
   where
-    (con, decon) = case specialization of
-      [(_, _ :< TypeCon ty)] -> (integerToValue ty, valueToInteger)
-      _                      -> (error "evalInbuilt: missing spec", error "evalInbuilt: missing spec")
+    con = let [_ :< TypeCon n] = tys in integerToValue n
+    decon = valueToInteger
     liftI f = f (con, decon)
     liftIII f = Value.Fn (\(Value.Pair x y) -> return (con (f (decon x) (decon y))))
     liftIIB f = Value.Fn (\(Value.Pair x y) -> return (Value.Bool (f (decon x) (decon y))))

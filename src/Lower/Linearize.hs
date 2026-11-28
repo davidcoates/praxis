@@ -237,8 +237,7 @@ copyOf x xTy = inbuiltApply InbuiltCopy xTy x xTy
 inbuiltApply :: Inbuilt -> Type' -> Name -> Type' -> Annotated Typed Exp
 inbuiltApply inbuilt retTy x xTy = (Nothing, retTy) :< Apply fn ((Nothing, xTy) :< Var x) where
   fnTy = unsourced (TypeFn xTy retTy)
-  spec = [ (unsourced (TypePatVar Plain (mkName "a")), xTy) ]
-  fn = (Nothing, fnTy) :< Inbuilt inbuilt spec
+  fn = (Nothing, fnTy) :< Inbuilt inbuilt [xTy]
 
 -- | The variables bound by a pattern, with their types.
 patVars :: Annotated Typed Pat -> [(Name, Type')]

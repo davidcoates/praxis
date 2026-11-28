@@ -220,7 +220,7 @@ instance IsTerm Exp where
     Con n              -> pure (Con n)
     Defer a b          -> Defer <$> f a <*> f b
     If a b c           -> If <$> f a <*> f b <*> f c
-    Inbuilt i xs       -> Inbuilt i <$> pairs f xs
+    Inbuilt i ts       -> Inbuilt i <$> traverse f ts
     Lambda a b         -> Lambda <$> f a <*> f b
     Let a b            -> Let <$> f a <*> f b
     Lit l              -> pure (Lit l)

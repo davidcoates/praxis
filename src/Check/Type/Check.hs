@@ -7,7 +7,6 @@ import qualified Check.Type.Generate as Generate
 import qualified Check.Type.Solve    as Solve
 import           Check.Type.State
 import           Common
-import           Control.Monad.State (runStateT)
 import qualified Data.Map.Strict     as Map
 import           Introspect
 import           Praxis

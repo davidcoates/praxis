@@ -6,7 +6,6 @@ import qualified Check.Kind.Generate as Generate
 import qualified Check.Kind.Solve    as Solve
 import           Check.Kind.State
 import           Common
-import           Control.Monad.State (runStateT)
 import           Introspect
 import           Praxis
 import           Stage

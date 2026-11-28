@@ -14,8 +14,6 @@ import           Common
 
 import           Control.Applicative (Alternative (..))
 import           Control.Arrow       (right)
-import           Control.Lens        (makeLenses)
-import           Data.Maybe          (fromMaybe)
 
 
 data Error = Expected String

@@ -4,12 +4,9 @@ module Common.Pretty
   , module Data.Monoid.Colorful
   ) where
 
-import           Control.Applicative  (liftA2)
 import           Data.Monoid.Colorful (Color (..), Colored, Style (..))
 import qualified Data.Monoid.Colorful as Colored
-import           Data.String          (IsString (..))
 
-import           Stage
 
 
 class Pretty a where

@@ -18,16 +18,13 @@ import           Praxis
 import           Stage
 import           Term
 
-import           Data.Map.Strict     (Map)
 import qualified Data.Map.Strict     as Map
 import           Data.Maybe          (fromJust)
 import           Data.Set            (Set)
 import qualified Data.Set            as Set
 
-import           Control.Lens        (makeLenses)
-import           Control.Monad       (forM, forM_, when)
-import           Control.Monad.State (StateT, evalStateT, runStateT)
-import           Control.Monad.Trans (lift)
+import           Control.Monad       (forM, forM_)
+import           Control.Monad.State (evalStateT)
 import           Data.List           (partition)
 
 

@@ -17,7 +17,6 @@ import           Codegen.IR          hiding (Switch)
 import           Codegen.Layout
 import           Codegen.Runtime     (runtimeSource)
 import           Common
-import           Introspect
 import           Praxis              hiding (abort, fresh)
 import           Stage
 import           Term                hiding (Op)

@@ -5,7 +5,6 @@ module ArraySpec where
 import           Test.Hspec
 import           Text.RawString.QQ
 
-import           Introspect
 import           Util
 
 

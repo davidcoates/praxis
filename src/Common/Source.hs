@@ -10,7 +10,6 @@ module Common.Source
 import           Common.Tag
 
 import           Data.Char.WCWidth (wcwidth)
-import           Data.Semigroup    (Semigroup (..))
 
 data Pos = Pos { line :: Int, column :: Int } deriving (Eq, Ord)
 

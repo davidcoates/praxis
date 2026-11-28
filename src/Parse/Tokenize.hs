@@ -7,11 +7,10 @@ import           Parse.Tokenize.Tokenizer hiding (run)
 import qualified Parse.Tokenize.Tokenizer as Tokenizer (run)
 import           Parse.Tokenize.Unlayout
 import           Praxis
-import           Stage
 import           Term                     (Flavor (..), Lit (..))
 import           Token
 
-import           Control.Applicative      (Alternative (..), Applicative (..))
+import           Control.Applicative      (Alternative (..))
 import qualified Data.Map.Strict          as Map
 import           Data.Maybe               (fromJust)
 

@@ -19,8 +19,6 @@ import           Term              hiding (Annotated (..))
 
 import           Control.Monad     (replicateM)
 import           Control.Monad.Fix (mfix)
-import           Data.Array.IO
-import           Data.List         (partition)
 import           Data.Maybe        (mapMaybe)
 
 

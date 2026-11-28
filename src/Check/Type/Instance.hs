@@ -17,7 +17,6 @@ import           Print           ()
 import           Stage
 import           Term
 
-import           Data.List       (foldl')
 import qualified Data.Map.Strict as Map
 import           Data.Set        (Set)
 import qualified Data.Set        as Set

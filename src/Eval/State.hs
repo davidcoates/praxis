@@ -10,9 +10,7 @@ module Eval.State
 
 import           Common
 import           Eval.Value
-import           Term
 
-import           Control.Lens    (makeLenses)
 import           Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 

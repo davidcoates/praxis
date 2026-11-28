@@ -9,17 +9,16 @@ import           Inbuilts
 
 import           Introspect
 import           Praxis
-import           Prelude             hiding (drop)
-import           Print
+import           Prelude          hiding (drop)
+import           Print            ()
 import           Stage
 import           Term
 
-import           Control.Monad       (forM_)
-import           Control.Monad.Trans (lift)
-import           Data.Graph          (SCC (..), stronglyConnComp)
-import           Data.List           (nub, sort)
-import qualified Data.Map.Strict     as Map
-import qualified Data.Set            as Set
+import           Control.Monad    (forM_)
+import           Data.Graph       (SCC (..), stronglyConnComp)
+import           Data.List        (nub, sort)
+import qualified Data.Map.Strict  as Map
+import qualified Data.Set         as Set
 
 
 run :: IsTerm a => Annotated Bare a -> KindM (Annotated Kinded a)

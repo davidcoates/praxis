@@ -14,7 +14,6 @@ module Util
 import qualified Check
 import           Common
 import qualified Eval
-import           Eval.Value
 import           Inbuilts
 import           Introspect
 import qualified Lower

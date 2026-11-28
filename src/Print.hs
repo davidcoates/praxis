@@ -3,7 +3,6 @@ module Print
   ) where
 
 import           Common
-import           Data.Foldable        (toList)
 import qualified Data.Monoid.Colorful as Colored
 import           Introspect
 import           Stage

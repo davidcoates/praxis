@@ -20,7 +20,6 @@ import           Common
 import           Stage
 import           Term
 
-import           Control.Lens    (makeLenses)
 import           Data.Array      (array)
 import           Data.Graph      (Graph)
 import           Data.Map.Strict (Map)

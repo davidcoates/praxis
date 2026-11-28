@@ -10,10 +10,8 @@ import           Common
 import           Parse.Parser        (Parser (..))
 import qualified Parse.Parser        as Parser (expected, lookahead, match, run)
 import           Praxis              (Praxis, throw, throwAt)
-import           Stage
-import           Token
 
-import           Control.Applicative (Alternative (..), Applicative (..))
+import           Control.Applicative (Alternative (..))
 
 
 newtype Tokenizer a = Tokenizer { runTokenizer :: Parser (Sourced Char) (Tag (Maybe Source) a) }

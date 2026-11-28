@@ -3,26 +3,23 @@ module Check.Type.Generate
   ) where
 
 import           Check.State
-import           Check.Type.Solve    (assumeFromQType)
+import           Check.Type.Solve (assumeFromQType)
 import           Check.Type.State
 import           Common
-import           Inbuilts            (capture, copy, drop, integral)
+import           Inbuilts         (capture, copy, drop, integral)
 
 import           Introspect
 import           Praxis
-import           Print
+import           Print            ()
 import           Stage
 import           Term
 
-import           Control.Monad       (replicateM)
-import           Control.Monad.Trans (lift)
-import           Data.Foldable       (foldMap, foldlM)
-import           Data.Graph          (SCC (..), stronglyConnComp)
-import           Data.List           (nub, partition, sort)
-import qualified Data.Map.Strict     as Map
-import           Data.Maybe          (isJust, mapMaybe)
-import qualified Data.Set            as Set
-import           Prelude             hiding (drop, log)
+import           Data.Graph       (SCC (..), stronglyConnComp)
+import           Data.List        (nub, sort)
+import qualified Data.Map.Strict  as Map
+import           Data.Maybe       (isJust)
+import qualified Data.Set         as Set
+import           Prelude          hiding (drop, log)
 
 
 run :: IsTerm a => Annotated Kinded a -> TypeM (Annotated Typed a)

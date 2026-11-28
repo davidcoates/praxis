@@ -4,30 +4,22 @@ module Parse.Desugar
 
 import           Common
 import           Introspect
-import qualified Parse.Mixfix        as Mixfix
+import qualified Parse.Mixfix    as Mixfix
 import           Parse.State
 import           Praxis
-import           Print
+import           Print           ()
 import           Stage
 import           Term
 
-import           Control.Applicative (liftA3)
-import           Control.Arrow       (left)
-import           Control.Monad       (unless)
-import           Data.Array          (array, assocs, bounds, elems, indices,
-                                      listArray, (!), (//))
-import           Data.Either         (partitionEithers)
-import           Data.Graph          (Graph, Vertex, reachable, vertices)
-import           Data.List           (intersect, intersperse, nub, partition,
-                                      (\\))
-import           Data.Map.Strict     (Map)
-import qualified Data.Map.Strict     as Map
-import           Data.Maybe          (catMaybes, fromJust, isNothing,
-                                      listToMaybe, mapMaybe)
-import           Data.Monoid         ((<>))
-import           Data.Set            (Set)
-import qualified Data.Set            as Set
-import           Prelude             hiding (exp)
+import           Data.Array      (array, assocs, (!), (//))
+import           Data.Either     (partitionEithers)
+import           Data.Graph      (Graph, vertices)
+import           Data.List       (intersect, nub, (\\))
+import qualified Data.Map.Strict as Map
+import           Data.Maybe      (catMaybes, isNothing, listToMaybe)
+import           Data.Set        (Set)
+import qualified Data.Set        as Set
+import           Prelude         hiding (exp)
 
 
 run :: IsTerm a => Annotated Bare a -> Praxis (Annotated Bare a)

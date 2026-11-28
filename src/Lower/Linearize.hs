@@ -30,8 +30,7 @@ import           Stage
 import           Term
 
 import           Control.Monad       (foldM)
-import           Control.Monad.State (StateT, evalStateT, get, put)
-import           Control.Monad.Trans (lift)
+import           Control.Monad.State (evalStateT, get, put)
 import           Data.Monoid         (Any (..))
 
 

@@ -9,8 +9,6 @@ module Syntax.TH
 import           Syntax.Prism
 
 import           Control.Monad
-import           Data.Char           (toLower)
-import           Data.List           (find)
 import           Language.Haskell.TH
 
 gadtError :: a

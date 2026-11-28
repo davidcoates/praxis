@@ -20,7 +20,6 @@ module Syntax.Syntax
   , swap
   ) where
 
-import           Common
 import           Introspect
 import           Stage
 import           Syntax.Prism
@@ -28,7 +27,6 @@ import           Syntax.TH
 import           Term
 import           Token
 
-import           GHC.Exts     (Constraint)
 import           Prelude      hiding (maybe, pure, (*>), (<$>), (<*), (<*>))
 
 infixr 4 <$>

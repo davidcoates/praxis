@@ -8,16 +8,13 @@ import           Check.Kind.State
 import           Check.Solve
 import           Check.State
 import           Common
-import           Control.Monad.Trans (lift)
 import           Introspect
 import           Praxis
 import           Stage
 import           Term
 
-import           Data.List           (nub, sort)
-import           Data.Maybe          (fromMaybe)
-import           Data.Set            (Set, union)
-import qualified Data.Set            as Set
+import           Data.Set         (Set)
+import qualified Data.Set         as Set
 
 
 run :: IsTerm a => Annotated Kinded a -> KindM (Annotated Kinded a)

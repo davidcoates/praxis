@@ -4,9 +4,7 @@ module Common.Tag
   , value
   ) where
 
-import           Control.Applicative
 import           Data.Bifunctor
-import           Data.Monoid         ((<>))
 
 data Tag a b = a :< b
 

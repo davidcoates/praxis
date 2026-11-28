@@ -14,7 +14,6 @@ import           Common
 import           Stage
 import           Term
 
-import           Control.Lens    (makeLenses)
 import           Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 

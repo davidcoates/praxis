@@ -15,8 +15,6 @@ import           Syntax.TH
 import           Term
 import           Token
 
-import           Data.List     (intersperse)
-import           Data.Maybe    (catMaybes)
 import qualified Data.Set      as Set (fromList, toList)
 import           Prelude       hiding (_Just, exp, pure, until, (*>), (<$>),
                                 (<*), (<*>))

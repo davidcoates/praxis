@@ -55,8 +55,6 @@ import           Praxis                    hiding (fresh)
 import           Stage
 import           Term                      hiding (Op)
 
-import           Control.Lens              (Lens', makeLenses)
-import           Control.Monad.Trans       (lift)
 import qualified Control.Monad.Trans.State as S
 import           Data.Map.Strict           (Map)
 import qualified Data.Map.Strict           as Map

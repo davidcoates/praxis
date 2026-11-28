@@ -46,20 +46,14 @@ import           Common
 import qualified Eval.State                as Eval
 import qualified Lower.State               as Lower
 import qualified Parse.State               as Parse
-import           Print
+import           Print                     ()
 import           Stage
 import           Term
 
-import           Control.Applicative       (empty, liftA2)
-import           Control.Concurrent
-import           Control.Lens              (Lens', makeLenses, traverseOf)
-import           Control.Monad.Trans.Class (MonadTrans (..))
-import qualified Control.Monad.Trans.State as State (get, modify, put)
+import qualified Control.Monad.Trans.State as State (get, put)
 import           Data.Map.Strict           (Map)
 import qualified Data.Map.Strict           as Map
-import           Data.Maybe                (fromMaybe)
 import qualified Data.Monoid.Colorful      as Colored
-import           Introspect
 
 
 data Flags = Flags

@@ -6,11 +6,8 @@ import           Eval               (runMain)
 import           Inbuilts           (runWithPrelude)
 import           Introspect
 import           Praxis
-import           Stage
-import           Term
 import           Util               (eval, lower)
 
-import           Control.Monad      (void, when)
 import           Data.List          (delete)
 import           System.Environment
 import           System.Exit        (exitFailure)

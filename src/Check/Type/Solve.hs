@@ -17,12 +17,9 @@ import           Praxis
 import           Stage
 import           Term
 
-import           Control.Applicative (liftA2)
 import           Control.Monad       (foldM, join)
-import           Control.Monad.Trans (lift)
-import           Data.List           (foldl', nub, partition, sort)
 import qualified Data.Map.Strict     as Map
-import           Data.Maybe          (fromMaybe, listToMaybe)
+import           Data.Maybe          (listToMaybe)
 import           Data.Set            (Set)
 import qualified Data.Set            as Set
 

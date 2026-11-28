@@ -5,7 +5,7 @@ module Parse.Mixfix
 import           Common              hiding (asum)
 import           Parse.State
 import           Praxis
-import           Print
+import           Print               ()
 import           Stage
 import           Term
 
@@ -14,7 +14,6 @@ import qualified Data.Array          as Array
 import           Data.Foldable       (asum)
 import           Data.Graph          (Graph, Vertex, reachable, vertices)
 import           Data.List           (minimumBy)
-import           Data.Map.Strict     (Map)
 import qualified Data.Map.Strict     as Map
 import           Data.Ord            (comparing)
 

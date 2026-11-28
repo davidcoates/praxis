@@ -2,7 +2,6 @@
 
 module ScopeSpec where
 
-import           Control.Monad     (forM_)
 import           Test.Hspec
 import           Text.RawString.QQ
 

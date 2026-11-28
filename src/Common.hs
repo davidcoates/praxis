@@ -63,7 +63,7 @@ import           Common.Tag
 
 import qualified Data.Monoid.Colorful       as Colored
 
-import           Control.Applicative        (Const (..), liftA2)
+import           Control.Applicative        (Const (..))
 import           Control.Lens               (Lens', _1, _2, both, makeLenses,
                                              over, set, use, uses, view, (%=),
                                              (.=))
@@ -76,7 +76,6 @@ import           Data.Foldable              (fold)
 import           Data.Functor.Identity      (Identity (..))
 import           Data.Int
 import           Data.List                  (intercalate, intersperse, nub)
-import           Data.Traversable           (sequenceA)
 import           Data.Word
 
 newtype Unique = Unique Int deriving (Eq, Ord, Show)

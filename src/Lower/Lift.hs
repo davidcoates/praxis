@@ -24,8 +24,7 @@ import           Stage
 import           Term
 
 import           Control.Monad       (foldM)
-import           Control.Monad.State (StateT, modify, runStateT)
-import           Control.Monad.Trans (lift)
+import           Control.Monad.State (modify)
 import           Data.Map.Strict     (Map)
 import qualified Data.Map.Strict     as Map
 import           Data.Set            (Set)

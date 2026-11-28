@@ -37,11 +37,9 @@ import           Lower.Monomorphize  (normalizeSubst)
 import           Lower.State         (dataSpecializations, polyDataDecls)
 import           Praxis              hiding (abort, fresh)
 import           Print               ()
-import           Stage
 import           Term                hiding (Op, Switch)
 
 import           Control.Monad       (forM, forM_)
-import           Control.Monad.Trans (lift)
 import           Data.Bits           (shiftR, (.&.), (.|.))
 import           Data.Char           (chr, ord)
 import qualified Data.Map.Strict     as Map

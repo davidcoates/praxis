@@ -13,9 +13,7 @@ import           Common
 import           Stage
 import           Term
 
-import           Data.Bitraversable (bitraverse)
-import qualified Data.Set           as Set (fromList, toList)
-import           GHC.Exts           (Constraint)
+import qualified Data.Set as Set (fromList, toList)
 
 
 type TermAction f s t = forall a. IsTerm a => Annotated s a -> f (Annotated t a)

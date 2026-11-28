@@ -308,10 +308,6 @@ generateDeclType' forwardKind ((src, _) :< ty) = case ty of
           TypeVar _  n -> n `lookup` specializedVars
           _            -> Nothing
         specializedVars = zip (map (\(a :< TypePatVar _ n) -> n) args) args'
-        cast :: forall a. IsTerm a => Annotated Kinded a -> Annotated Typed a
-        cast ((src, _) :< term) = case termT :: TermT a of
-          TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
-          _     -> error "cast: unexpected term"
 
       instances = case mode of
         DataUnboxed -> Map.fromList

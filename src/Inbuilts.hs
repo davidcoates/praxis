@@ -30,11 +30,7 @@ runInternal c = case unsafePerformIO (runPraxis (flags . silent .= True >> c)) o
   Right x -> x
 
 kind :: String -> Annotated Kinded Kind
-kind s = cast $ runInternal (Parse.run "<inbuilt>" s) where
-  cast :: forall a. IsTerm a => Annotated Bare a -> Annotated Kinded a
-  cast ((src, _) :< term) = case termT :: TermT a of
-    KindT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
-    _     -> error "cast: unexpected term"
+kind s = cast $ runInternal (Parse.run "<inbuilt>" s)
 
 initialTypeConEnv :: TypeConEnv
 initialTypeConEnv = Map.fromList
@@ -175,14 +171,7 @@ initialInbuiltEnv :: InbuiltEnv
 initialInbuiltEnv = Map.fromList [ (mkName (show inbuilt), (inbuilt, qTy)) | (inbuilt, qTy) <- inbuilts ]
 
 poly :: String -> Annotated Typed QType
-poly s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeConEnv >> Parse.run "<inbuilt>" s) where
-  cast :: forall a. IsTerm a => Annotated Bare a -> Annotated Typed a
-  cast ((src, _) :< term) = case termT :: TermT a of
-    TypeT           -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
-    QTypeT          -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
-    TypePatT        -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
-    TypeConstraintT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
-    _               -> error "cast: unexpected term"
+poly s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeConEnv >> Parse.run "<inbuilt>" s)
 
 runWithPrelude :: Praxis a -> IO (Either String a)
 runWithPrelude c = runPraxis (importPrelude >> c) where

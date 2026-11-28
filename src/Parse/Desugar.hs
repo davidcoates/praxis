@@ -255,7 +255,6 @@ desugarDeclType recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
     args <- traverse desugar args
     alts <- traverse desugar alts
     let mode = case optMode of { Nothing -> if recursive then DataBoxed else DataUnboxed; Just mode -> mode }
-    when (recursive && mode == DataUnboxed) $ throwAt Parse src $ "recursive datatype " <> pretty name <> " can not be unboxed"
     return (DeclTypeData mode name args alts)
 
 

@@ -206,6 +206,7 @@ generateDecl (a :< decl) = (a :<) <$> case decl of
       refs alts = Set.toList (names `Set.intersection` foldMap (extract (embedMonoid con)) alts)
       sccs = stronglyConnComp [ ((src, name), name, refs alts) | (_ :< DeclRecType ((src, _) :< DeclTypeData _ name _ alts)) <- decls ]
     lift $ series [ throwAt KindCheck src ("type " <> pretty name <> " is not recursive") | AcyclicSCC (src, name) <- sccs ]
+    storeGroup [ declType | (_ :< DeclRecType declType) <- decls ]
     return (DeclRec decls)
      where
       declTypeName (_ :< DeclTypeData _ name _ _) = name
@@ -214,7 +215,59 @@ generateDecl (a :< decl) = (a :<) <$> case decl of
         DeclRecTerm declTerm -> return $ (\declTerm -> a :< DeclRecTerm declTerm) <$> generateDeclTerm declTerm
         DeclRecType declType -> do { kind <- lift freshKindUni; introCon src (declTypeName declType) kind; return ((\declType -> a :< DeclRecType declType) <$> generateDeclType' (Just kind) declType) }
 
+  DeclType declType -> do
+    declType <- generateDeclType declType
+    storeGroup [declType]
+    return (DeclType declType)
+
   _ -> recurseTerm generate decl
+
+
+-- | Records how each data type in a group (a data type, or those of a rec block) stores its parameters, and rejects an
+-- unboxed data type whose layout would be infinite.
+storeGroup :: [Annotated KindCheck DeclType] -> KindM ()
+storeGroup decls = do
+  env <- lift $ use (checkState . kindState . storageEnv)
+  let
+    paramNames params = [ name | (_ :< TypePatVar _ name) <- params ]
+    boxed = Map.fromList [ (name, map (const Indirect) params) | (_ :< DeclTypeData DataBoxed name params _) <- decls ]
+    unboxed = [ (src, name, paramNames params, [ ty | (_ :< DataCon _ (Just ty)) <- alts ]) | ((src, _) :< DeclTypeData DataUnboxed name params alts) <- decls ]
+    groupParams = Map.fromList [ (name, params) | (_, name, params, _) <- unboxed ]
+
+    -- The names (parameters, and unboxed data types of the group) a value of the type holds inline, given the contents
+    -- of the group's unboxed data types.
+    inline :: Map.Map Name (Set.Set Name) -> Annotated KindCheck Type -> Set.Set Name
+    inline contents ty = case view value ty of
+      TypeVar _ name  -> Set.singleton name
+      TypePair a b    -> inline contents a <> inline contents b
+      TypeApplyOp _ t -> inline contents t
+      TypeApply _ _   -> apply ty []
+      TypeCon _       -> apply ty []
+      TypeFn _ _      -> Set.empty
+      TypeUnit        -> Set.empty
+      TypeIdentityOp  -> Set.empty
+      TypeRef _       -> Set.empty
+      TypeSetOp _     -> Set.empty
+      TypeUni _ _     -> error "storeGroup: unexpected type unknown"
+      where
+        apply (_ :< TypeApply f arg) args = apply f (arg : args)
+        apply (_ :< TypeCon name) args
+          | Just params <- Map.lookup name groupParams =
+              Set.insert name (substitute (zip params (map (inline contents) args)) (contents Map.! name))
+          | null args = Set.empty
+          | otherwise = foldMap (inline contents) [ arg | (arg, Inline) <- zip args ((boxed `Map.union` env) Map.! name) ]
+        apply (_ :< TypeVar _ name) args = Set.insert name (foldMap (inline contents) args)
+        apply ty _ = error ("storeGroup: unexpected type constructor " ++ fold (pretty ty))
+        substitute sub names = Set.unions (Set.filter (`notElem` map fst sub) names : [ held | (param, held) <- sub, param `Set.member` names ])
+
+    -- Note: The contents only grow and are bounded by the group's names and parameters, so the iteration terminates.
+    step contents = Map.fromList [ (name, foldMap (inline contents) payloads) | (_, name, _, payloads) <- unboxed ]
+    fixpoint contents = let contents' = step contents in if contents' == contents then contents else fixpoint contents'
+    contents = fixpoint (Map.map (const Set.empty) groupParams)
+
+    storage = Map.fromList [ (name, [ if param `Set.member` (contents Map.! name) then Inline else Indirect | param <- params ]) | (_, name, params, _) <- unboxed ]
+  lift $ series [ throwAt KindCheck src ("recursive datatype " <> pretty name <> " can not be unboxed") | (src, name, _, _) <- unboxed, name `Set.member` (contents Map.! name) ]
+  lift $ checkState . kindState . storageEnv %= Map.union (storage `Map.union` boxed)
 
 
 generateDeclType :: Annotated Parse DeclType -> KindM (Annotated KindCheck DeclType)

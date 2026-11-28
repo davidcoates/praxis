@@ -9,8 +9,11 @@ module Check.State
 
   , TypeConEnv(..)
   , TypeVarEnv(..)
+  , Storage(..)
+  , StorageEnv(..)
   , KindState(..)
   , typeConEnv
+  , storageEnv
 
   , ConEnv(..)
   , VarEnv(..)
@@ -68,8 +71,15 @@ type TypeConEnv = Map Name (Annotated KindCheck Kind) -- ^ Type constructor envi
 
 type TypeVarEnv = Map Name (Flavor, Annotated KindCheck Kind) -- ^ Type variable environment
 
+-- | How a value of a data type holds a value of one of its parameters.
+data Storage = Inline | Indirect
+  deriving Eq
+
+type StorageEnv = Map Name [Storage] -- ^ Storage environment, by parameter
+
 data KindState = KindState
   { _typeConEnv :: TypeConEnv
+  , _storageEnv :: StorageEnv
   }
 
 makeLenses ''KindState
@@ -77,6 +87,7 @@ makeLenses ''KindState
 emptyKindState :: KindState
 emptyKindState = KindState
   { _typeConEnv = Map.empty
+  , _storageEnv = Map.empty
   }
 
 type ConEnv = Map Name (Annotated TypeCheck QType) -- ^ Constructor environment

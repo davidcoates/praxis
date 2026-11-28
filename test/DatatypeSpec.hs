@@ -208,3 +208,28 @@ do
   let ys = map (\x -> x * 2) &xs
   sum &ys
 |] `shouldReturn` "12"
+
+    describe "unboxed" $ do
+
+      let program = [r|
+rec datatype unboxed List a = Nil | Cons (a, List a)
+|]
+
+      it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+kind check error at <program>:2:5: recursive datatype List can not be unboxed
+|]
+
+
+  describe "datatype Tree (rec, unboxed through Array)" $ do
+
+    let program = [r|
+rec datatype unboxed Tree = Leaf | Node (I32, Array Tree)
+|]
+
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+rec
+  datatype unboxed Tree = [Tree] Leaf | [( I32 , Array Tree ) -> Tree] Node ( I32 , Array Tree )
+|]
+
+    it "evals" $ do
+      runEvaluate program "Node (1, new_array (2, \\() -> Leaf))" `shouldReturn` "Node (1, [Leaf, Leaf])"

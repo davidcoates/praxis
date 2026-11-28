@@ -57,6 +57,15 @@ initialTypeConEnv = Map.fromList
   , (mkName "Pair",     kind "Type -> Type -> Type")
   ]
 
+-- | The storage of the inbuilt type constructors that take arguments.
+initialStorageEnv :: StorageEnv
+initialStorageEnv = Map.fromList
+  [ (mkName "Array", [Indirect])
+  , (mkName "Fn",    [Indirect, Indirect])
+  , (mkName "Pair",  [Inline, Inline])
+  , (mkName "Ref",   [Inline])
+  ]
+
 
 integral :: Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint
 integral t = unsourced (TypeIsInstance Integral t)
@@ -185,6 +194,7 @@ runWithPrelude c = runPraxis (importPrelude >> c) where
   importPrelude = do
     checkState . instanceEnv .= initialInstanceEnv
     checkState . kindState . typeConEnv .= initialTypeConEnv
+    checkState . kindState . storageEnv .= initialStorageEnv
     checkState . typeState . inbuiltEnv .= initialInbuiltEnv
     flags . silent .= True
     Parse.run "<prelude>" prelude :: Praxis (Annotated Parse Program)

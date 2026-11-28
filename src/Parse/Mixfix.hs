@@ -5,7 +5,6 @@ module Parse.Mixfix
 import           Common              hiding (asum)
 import           Parse.State
 import           Praxis
-import           Print               ()
 import           Term
 
 import           Data.Array          (bounds, elems, listArray)

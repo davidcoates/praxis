@@ -36,7 +36,6 @@ import           Common
 import           Lower.Monomorphize  (specKey)
 import           Lower.State         (dataSpecializations, polyDataDecls)
 import           Praxis              hiding (abort, fresh)
-import           Print               ()
 import           Term                hiding (Op, Switch)
 
 import           Control.Monad       (forM, forM_)

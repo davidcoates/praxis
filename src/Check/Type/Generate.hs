@@ -11,7 +11,6 @@ import           Inbuilts            (capture, clone, copy, drop, integral)
 
 import           Introspect
 import           Praxis
-import           Print               ()
 import           Stage
 import           Term
 

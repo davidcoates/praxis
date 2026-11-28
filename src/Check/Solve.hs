@@ -26,7 +26,6 @@ import qualified Data.Monoid.Colorful as Colored
 import qualified Data.Set             as Set
 import           Introspect
 import           Praxis
-import           Print                ()
 import           Stage
 import           Term
 

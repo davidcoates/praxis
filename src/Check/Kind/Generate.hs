@@ -8,7 +8,6 @@ import           Common
 
 import           Introspect
 import           Praxis
-import           Print            ()
 import           Stage
 import           Term
 

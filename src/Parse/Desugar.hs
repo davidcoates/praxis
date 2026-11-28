@@ -7,7 +7,6 @@ import           Introspect
 import qualified Parse.Mixfix    as Mixfix
 import           Parse.State
 import           Praxis
-import           Print           ()
 import           Stage
 import           Term
 

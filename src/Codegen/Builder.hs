@@ -15,9 +15,7 @@ module Codegen.Builder
 
   -- * Lenses
   , dataTypes
-  , enums
   , conInfos
-  , enumCons
   , knownFns
   , globalVals
   , isCopy
@@ -69,10 +67,10 @@ import           Prelude                   hiding (null)
 
 type Type' = Annotated TypeCheck Type
 
--- | A (monomorphic) data type: its constructors in tag order, with their payload types.
+-- | A (monomorphic) data type: its constructors in tag order, with their payload types if they take an argument.
 data DataInfo = DataInfo
   { dataMode :: DataMode
-  , dataCons :: [(Name, Type')]
+  , dataCons :: [(Name, Maybe Type')]
   }
 
 -- | A data constructor: the data type it belongs to, and its tag.
@@ -98,9 +96,7 @@ data State = State
   , _globals    :: [Global]
   , _declared   :: Set String
   , _dataTypes  :: Map Name DataInfo
-  , _enums      :: Map Name [Name]
   , _dataConMap :: Map Name ConInfo
-  , _enumConMap :: Map Name (Name, Int)
   , _knownFns   :: Map Name Known
   , _globalVals :: Map Name (String, Type')
   , _isCopy     :: Type' -> Bool
@@ -116,12 +112,9 @@ data State = State
 
 makeLenses ''State
 
--- Naming: the constructor maps are exported under friendlier names.
+-- Naming: the constructor map is exported under a friendlier name.
 conInfos :: Lens' State (Map Name ConInfo)
 conInfos = dataConMap
-
-enumCons :: Lens' State (Map Name (Name, Int))
-enumCons = enumConMap
 
 emptyState :: State
 emptyState = State
@@ -132,9 +125,7 @@ emptyState = State
   , _globals    = []
   , _declared   = Set.empty
   , _dataTypes  = Map.empty
-  , _enums      = Map.empty
   , _dataConMap = Map.empty
-  , _enumConMap = Map.empty
   , _knownFns   = Map.empty
   , _globalVals = Map.empty
   , _isCopy     = const False

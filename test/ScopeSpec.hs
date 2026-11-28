@@ -59,7 +59,7 @@ datatype Foo !a = Foo a
 
     let program = trim [r|
 datatype Foo = Foo ()
-enum Foo = Bar | Baz
+datatype Foo = Bar | Baz
 |]
 
     it "does not check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` "kind check error at <program>:2:1: type Foo redeclared"
@@ -69,10 +69,10 @@ enum Foo = Bar | Baz
 
     let program = trim [r|
 datatype FooData = Foo ()
-enum FooEnum = Foo | Bar
+datatype FooEnum = Foo | Bar
 |]
 
-    it "does not check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` "type check error at <program>:2:1: constructor Foo redeclared"
+    it "does not check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` "type check error at <program>:2:20: constructor Foo redeclared"
 
 
   describe "term redeclaration" $ do

@@ -121,8 +121,8 @@ evalExp ((src, ty) :< exp) = case exp of
 
   Con name -> do
     case ty of
-      (_ :< TypeFn _ _) -> return $ Value.Fn (\val -> return $ Value.Data name val)
-      _                 -> return $ Value.Enum name
+      (_ :< TypeFn _ _) -> return $ Value.Fn (\val -> return $ Value.Data name (Just val))
+      _                 -> return $ Value.Data name Nothing
 
   Defer exp1 exp2 -> do
     val <- evalExp exp1
@@ -242,10 +242,9 @@ tryMatch val ((_, t) :< pat) = case pat of
     -> (\doMatch -> do { evalState . valueEnv %= Map.insert name val; doMatch }) <$> tryMatch val pat
 
   PatData name pat | Value.Data name' val <- val
-    -> if name == name' then tryMatch val pat else Nothing
-
-  PatEnum name | Value.Enum name' <- val
-    -> if name == name' then Just (return ()) else Nothing
+    -> if name /= name' then Nothing else case (pat, val) of
+      (Just pat, Just val) -> tryMatch val pat
+      (Nothing, Nothing)   -> Just (return ())
 
   PatHole
     -> Just (return ())

@@ -102,12 +102,10 @@ collectType (_ :< decl) = case decl of
         dataTypes %= Map.insert name (DataInfo mode cons')
         forM_ (zip [0..] cons') $ \(i, (con, _)) -> conInfos %= Map.insert con (ConInfo name i)
       DeclTypeData _ name _ _ -> codegenError ("polymorphic data type " ++ nameString name ++ " survived lowering")
-      DeclTypeEnum name cons -> do
-        enums %= Map.insert name cons
-        forM_ (zip [0..] cons) $ \(i, con) -> enumCons %= Map.insert con (name, i)
       _ -> return ()
     payloadType qTy = case view value qTy of
-      Mono (_ :< TypeFn arg _) -> arg
+      Mono (_ :< TypeFn arg _) -> Just arg
+      Mono _                   -> Nothing
       _                        -> error "codegen: unexpected constructor type"
 
 -- | A top-level declaration is a known function if its body is a function, and a global value otherwise.
@@ -194,10 +192,10 @@ genExp env ((_, ty) :< exp) = case exp of
   Closure _ _ -> codegenError "closure over a non-function"
 
   Con c -> do
-    es <- use enumCons
-    case Map.lookup c es of
-      Just (_, i) -> return (intConst i32 (toInteger i))
-      Nothing     -> conFunction c >>= staticClosure
+    (ci, d, payloadTy) <- lookupCon c
+    case payloadTy of
+      Nothing -> constructData d ci unitConst
+      Just _  -> conFunction c >>= staticClosure
 
   Inbuilt inbuilt -> inbuiltKnown inbuilt ty >>= staticClosure
 
@@ -315,7 +313,7 @@ genApply env ty f@((_, fTy) :< fExp) arg = case fExp of
 -- | The function constructing a data value, for a constructor used as a value.
 conFunction :: Name -> Builder Known
 conFunction c = do
-  (ci, d, payloadTy) <- lookupCon c
+  (ci, d, Just payloadTy) <- lookupCon c
   let dataTy = unsourced (TypeCon (conData ci))
       k = Known ("con " ++ symbolOf c) payloadTy dataTy
   fns <- use statics
@@ -367,7 +365,6 @@ refutable :: Annotated Lower Pat -> Bool
 refutable (_ :< pat) = case pat of
   PatAt _ p   -> refutable p
   PatData _ _ -> True
-  PatEnum _   -> True
   PatLit _    -> True
   PatPair p q -> refutable p || refutable q
   _           -> False
@@ -403,12 +400,6 @@ matchPat v ((_, ty) :< pat) borrowed failL = case pat of
     test c
     return (Map.empty, [])
 
-  PatEnum e -> do
-    i <- lookupEnumCon e
-    c <- instr i1 (ICmp "eq" v (intConst i32 (toInteger i)))
-    test c
-    return (Map.empty, [])
-
   PatPair p q -> do
     let Op (Struct [ta, tb]) _ = v
         borrowed' = borrowed || isRefType ty
@@ -430,10 +421,13 @@ matchPat v ((_, ty) :< pat) borrowed failL = case pat of
     when (length (dataCons d) > 1) $ do
       ok <- instr i1 (ICmp "eq" tag (intConst i32 (toInteger i)))
       test ok
-    payload <- case dataMode d of
-      DataUnboxed -> instr (fields !! (i + 1)) (ExtractValue v [i + 1])
-      DataBoxed   -> loadField layout v (i + 1)
-    (binds, frees) <- matchPat payload inner borrowed' failL
+    (binds, frees) <- case inner of
+      Nothing    -> return (Map.empty, [])
+      Just inner -> do
+        payload <- case dataMode d of
+          DataUnboxed -> instr (fields !! (i + 1)) (ExtractValue v [i + 1])
+          DataBoxed   -> loadField layout v (i + 1)
+        matchPat payload inner borrowed' failL
     let owned = dataMode d == DataBoxed && not borrowed'
     return (binds, [ v | owned ] ++ frees)
 

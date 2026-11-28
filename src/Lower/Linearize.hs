@@ -253,7 +253,7 @@ castType = cast where
 patVars :: Annotated Lower Pat -> [(Name, Type')]
 patVars ((_, ty) :< pat) = case pat of
   PatAt name inner -> (name, ty) : patVars inner
-  PatData _ inner  -> patVars inner
+  PatData _ inner  -> foldMap patVars inner
   PatPair l r      -> patVars l ++ patVars r
   PatVar name      -> [(name, ty)]
   _                -> []

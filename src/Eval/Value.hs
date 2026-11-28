@@ -23,8 +23,7 @@ data Value
   = Array Array
   | Bool Bool
   | Char Char
-  | Data Name Value
-  | Enum Name
+  | Data Name (Maybe Value)
   | Fn (Value -> Praxis Value)
   | I8 I8
   | I16 I16
@@ -83,8 +82,7 @@ instance Show Value where
     Array a       -> let vs = unsafePerformIO (ArrayIO.getElems a) in "[" ++ intercalate ", " (map show vs) ++ "]" -- eek!
     Bool b        -> show b
     Char c        -> show c
-    Data n v      -> show n ++ " " ++ show v
-    Enum n        -> show n
+    Data n v      -> show n ++ maybe "" (\v -> " " ++ show v) v
     Fn f          -> "«function»"
     Pair a b      -> "(" ++ show a ++ ", " ++ show b ++ ")"
     String s      -> show s

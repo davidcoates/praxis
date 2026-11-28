@@ -25,7 +25,6 @@ module Codegen.Layout
   , dataLayout
   , lookupData
   , lookupCon
-  , lookupEnumCon
   , nestValues
   , heapString
   , forLoop
@@ -126,19 +125,15 @@ lowerType ty = canonType ty >>= go where
         "Unit"   -> return unit
         "String" -> return Ptr
         _ -> do
-          es <- use enums
-          ds <- use dataTypes
-          case (Map.lookup n es, Map.lookup n ds) of
-            (Just _, _) -> return i32
-            (_, Just d) -> case dataMode d of
-              DataBoxed   -> return Ptr
-              DataUnboxed -> dataLayout d
-            _ -> codegenError ("unknown type " ++ typeName ty)
+          d <- lookupData n
+          case dataMode d of
+            DataBoxed   -> return Ptr
+            DataUnboxed -> dataLayout d
 
--- | The layout of a data type's cell: the tag followed by every constructor's payload.
+-- | The layout of a data type's cell: the tag followed by every constructor's payload, unit if it has none.
 dataLayout :: DataInfo -> Builder Ty
 dataLayout d = do
-  payloads <- mapM (lowerType . snd) (dataCons d)
+  payloads <- mapM (maybe (return unit) lowerType . snd) (dataCons d)
   return (Struct (i32 : payloads))
 
 lookupData :: Name -> Builder DataInfo
@@ -146,17 +141,16 @@ lookupData n = use dataTypes >>= \ds -> case Map.lookup n ds of
   Just d  -> return d
   Nothing -> codegenError ("unknown data type " ++ nameString n)
 
-lookupCon :: Name -> Builder (ConInfo, DataInfo, Type')
+-- | The tag and payload type of each constructor that has a payload.
+payloads :: DataInfo -> [(Int, Type')]
+payloads d = [ (i, payload) | (i, (_, Just payload)) <- zip [0..] (dataCons d) ]
+
+lookupCon :: Name -> Builder (ConInfo, DataInfo, Maybe Type')
 lookupCon n = use conInfos >>= \cs -> case Map.lookup n cs of
   Just c -> do
     d <- lookupData (conData c)
     return (c, d, snd (dataCons d !! conTag c))
   Nothing -> codegenError ("unknown constructor " ++ nameString n)
-
-lookupEnumCon :: Name -> Builder Int
-lookupEnumCon n = use enumCons >>= \cs -> case Map.lookup n cs of
-  Just (_, i) -> return i
-  Nothing     -> codegenError ("unknown enum constructor " ++ nameString n)
 
 -- | The structure of a (canonical) type, for the structural helpers below.
 data Shape
@@ -179,13 +173,7 @@ shape t = case view value t of
     | Just _ <- intInfo n -> return Scalar
     | nameString n `elem` ["Bool", "Char", "Unit"] -> return Scalar
     | nameString n == "String" -> return StringShape
-    | otherwise -> do
-        es <- use enums
-        ds <- use dataTypes
-        case (Map.lookup n es, Map.lookup n ds) of
-          (Just _, _) -> return Scalar
-          (_, Just d) -> return (Data n d)
-          _           -> codegenError ("unknown type " ++ typeName t)
+    | otherwise -> Data n <$> lookupData n
   _ -> codegenError ("unexpected type " ++ typeName t)
 
 -- | Whether copying and dropping a value of the (canonical) type does nothing.
@@ -197,7 +185,7 @@ trivial t = shape t >>= \case
   PairOf a b -> (&&) <$> trivial a <*> trivial b
   Data _ d   -> case dataMode d of
     DataBoxed   -> return False
-    DataUnboxed -> and <$> mapM (\(_, p) -> canonType p >>= trivial) (dataCons d)
+    DataUnboxed -> and <$> mapM (\(_, p) -> canonType p >>= trivial) (payloads d)
   ArrayOf _  -> return False
   StringShape        -> return False
 
@@ -236,7 +224,7 @@ copyFunction n d t = cached copyFns t ("copy " ++ typeName t) $ \name -> do
   defineFunction name lt [lt] $ \[v] -> do
     tag <- extract i32 v 0
     end <- freshLabel "end"
-    cases <- forM (zip [0..] (dataCons d)) $ \(i, (_, payload)) -> do
+    cases <- forM (payloads d) $ \(i, payload) -> do
       label <- freshLabel ("con." ++ show i)
       return (i, payload, label)
     terminate (Switch tag end [ (intConst i32 (toInteger i), label) | (i, _, label) <- cases ])
@@ -281,7 +269,7 @@ dropFunction n d t = cached dropFns t ("drop " ++ typeName t) $ \name -> do
     DataUnboxed -> defineFunction name Void [lt] $ \[v] -> do
       tag <- extract i32 v 0
       end <- freshLabel "end"
-      cases <- forM (zip [0..] (dataCons d)) $ \(i, (_, payload)) -> (i, payload,) <$> freshLabel ("con." ++ show i)
+      cases <- forM (payloads d) $ \(i, payload) -> (i, payload,) <$> freshLabel ("con." ++ show i)
       terminate (Switch tag end [ (intConst i32 (toInteger i), label) | (i, _, label) <- cases ])
       forM_ cases $ \(i, payload, label) -> do
         newBlock label
@@ -291,9 +279,13 @@ dropFunction n d t = cached dropFns t ("drop " ++ typeName t) $ \name -> do
       terminate RetVoid
     DataBoxed -> defineFunction name Void [Ptr] $ \[v] -> do
       tag <- loadField lt v 0
+      nullary <- freshLabel "nullary"
       end <- freshLabel "end"
-      cases <- forM (zip [0..] (dataCons d)) $ \(i, (_, payload)) -> (i, payload,) <$> freshLabel ("con." ++ show i)
-      terminate (Switch tag end [ (intConst i32 (toInteger i), label) | (i, _, label) <- cases ])
+      cases <- forM (payloads d) $ \(i, payload) -> (i, payload,) <$> freshLabel ("con." ++ show i)
+      terminate (Switch tag nullary [ (intConst i32 (toInteger i), label) | (i, _, label) <- cases ])
+      newBlock nullary
+      runtimeCall_ "praxis_free" [v]
+      terminate (Br end)
       forM_ cases $ \(i, payload, label) -> do
         newBlock label
         -- The payload is loaded and the cell freed before the payload is dropped, so that dropping a recursive
@@ -366,10 +358,6 @@ showValue ty v = do
         | nameString n == "Bool" -> runtimeCall_ "praxis_show_bool" [v]
         | nameString n == "Char" -> runtimeCall_ "praxis_show_char" [v]
         | nameString n == "Unit" -> lit "()"
-        | otherwise -> do
-            -- An enum
-            fn <- showEnumFunction n t
-            instr_ (Call Void (global fn) [v])
       _ -> codegenError ("show: unexpected type " ++ typeName t)
     FunctionShape -> lit "«function»"
     PairOf a b -> do
@@ -389,21 +377,6 @@ showValue ty v = do
   where
     lit s = cString s >>= \p -> runtimeCall_ "praxis_show_lit" [p]
 
-showEnumFunction :: Name -> Type' -> Builder String
-showEnumFunction n t = cached showFns t ("show " ++ typeName t) $ \name -> do
-  es <- use enums
-  let Just cons = Map.lookup n es
-  defineFunction name Void [i32] $ \[v] -> do
-    end <- freshLabel "end"
-    cases <- forM (zip [0..] cons) $ \(i, con) -> (i, con,) <$> freshLabel ("con." ++ show i)
-    terminate (Switch v end [ (intConst i32 (toInteger i), label) | (i, _, label) <- cases ])
-    forM_ cases $ \(_, con, label) -> do
-      newBlock label
-      cString (nameString con) >>= \p -> runtimeCall_ "praxis_show_lit" [p]
-      terminate (Br end)
-    newBlock end
-    terminate RetVoid
-
 showDataFunction :: Name -> DataInfo -> Type' -> Builder String
 showDataFunction n d t = cached showFns t ("show " ++ typeName t) $ \name -> do
   lt <- dataLayout d
@@ -420,11 +393,13 @@ showDataFunction n d t = cached showFns t ("show " ++ typeName t) $ \name -> do
     terminate (Switch tag end [ (intConst i32 (toInteger i), label) | (i, _, label) <- cases ])
     forM_ cases $ \(i, (con, payload), label) -> do
       newBlock label
-      cString (nameString con ++ " ") >>= \p -> runtimeCall_ "praxis_show_lit" [p]
-      p <- case dataMode d of
-        DataBoxed   -> loadField lt v (i + 1)
-        DataUnboxed -> extract (fields !! (i + 1)) v (i + 1)
-      showValue payload p
+      cString (nameString con) >>= \p -> runtimeCall_ "praxis_show_lit" [p]
+      forM_ payload $ \payload -> do
+        cString " " >>= \p -> runtimeCall_ "praxis_show_lit" [p]
+        p <- case dataMode d of
+          DataBoxed   -> loadField lt v (i + 1)
+          DataUnboxed -> extract (fields !! (i + 1)) v (i + 1)
+        showValue payload p
       terminate (Br end)
     newBlock end
     terminate RetVoid

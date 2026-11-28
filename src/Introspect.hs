@@ -163,7 +163,7 @@ instance IsTerm DataCon where
     TypeCheckT -> f
     LowerT     -> pure
   recurseTerm f = \case
-    DataCon n t -> DataCon n <$> f t
+    DataCon n t -> DataCon n <$> traverse f t
 
 instance IsTerm Decl where
   termT = DeclT
@@ -201,7 +201,6 @@ instance IsTerm DeclType where
   recurseTerm f = \case
     DeclTypeData m n t as      -> DeclTypeData m n <$> traverse f t <*> traverse f as
     DeclTypeDataSugar m n t as -> DeclTypeDataSugar m n <$> traverse f t <*> traverse f as
-    DeclTypeEnum n as          -> pure (DeclTypeEnum n as)
 
 
 pair :: (IsTerm a, IsTerm b) => Applicative f => TermAction f s t -> (Annotated s a, Annotated s b) -> f (Annotated t a, Annotated t b)
@@ -253,8 +252,7 @@ instance IsTerm Pat where
     LowerT     -> pure
   recurseTerm f = \case
     PatAt n a   -> PatAt n <$> f a
-    PatData n p -> PatData n <$> f p
-    PatEnum n   -> pure (PatEnum n)
+    PatData n p -> PatData n <$> traverse f p
     PatHole     -> pure PatHole
     PatLit l    -> pure (PatLit l)
     PatPair a b -> PatPair <$> f a <*> f b

@@ -253,7 +253,8 @@ specializeDataType dataName subst = do
       let (_ :< DeclTypeData _ _ _ specCons) = applyRewrites specData
           monoCons = zipWith
             (\((srcCon, _) :< DataCon _ argTy) monoConName ->
-              let monoConQTy = unsourced (Mono (unsourced (TypeFn argTy (unsourced (TypeCon monoDataName)))))
+              let monoDataTy = unsourced (TypeCon monoDataName)
+                  monoConQTy = unsourced (Mono (maybe monoDataTy (\argTy -> unsourced (TypeFn argTy monoDataTy)) argTy))
               in  (srcCon, monoConQTy) :< DataCon monoConName argTy)
             specCons monoConNames
           monoDecl :: Annotated TypeCheck DeclType
@@ -270,7 +271,7 @@ monomorphizePat :: Annotated TypeCheck Pat -> MonoM (Annotated Lower Pat)
 monomorphizePat ((src, ty) :< pat) = case pat of
   PatData conName innerPat -> do
     monoConName <- monoConNameFor conName ty
-    innerPat'   <- monomorphizePat innerPat
+    innerPat'   <- traverse monomorphizePat innerPat
     return ((src, ty) :< PatData monoConName innerPat')
   _ -> ((src, ty) :<) <$> recurseTerm monomorphize pat
   where

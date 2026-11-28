@@ -158,7 +158,7 @@ main () = do
 
 
   program clang "enums and unboxed data" [r|
-enum Color = Red | Green | Blue
+datatype Color = Red | Green | Blue
 
 datatype Option a = None () | Some a
 

@@ -242,14 +242,15 @@ generateDeclType (a@(src, kind) :< ty) = ((src, ()) :<) <$> case ty of
       retTy = foldl (\t1 t2 -> unsourced (TypeApply t1 t2)) (unsourced (TypeCon name)) (map typePatToType typePats) where
         typePatToType ((src, _) :< TypePatVar flavor name) = (src, ()) :< TypeVar flavor name
 
-      buildConType :: Annotated TypeCheck Type -> Annotated TypeCheck QType
+      buildConType :: Maybe (Annotated TypeCheck Type) -> Annotated TypeCheck QType
       buildConType argTy = case typePats of
-        [] -> unsourced (Mono (unsourced (TypeFn argTy retTy)))
-        _  -> unsourced (Poly typePats [] (unsourced (TypeFn argTy retTy)))
+        [] -> unsourced (Mono conTy)
+        _  -> unsourced (Poly typePats [] conTy)
+        where conTy = maybe retTy (\argTy -> unsourced (TypeFn argTy retTy)) argTy
 
       generateDataCon :: Annotated KindCheck DataCon -> TypeM (Annotated TypeCheck DataCon)
       generateDataCon ((src, ()) :< DataCon name argTy) = do
-        argTy <- generate argTy
+        argTy <- traverse generate argTy
         let qTy = buildConType argTy
         introCon src name qTy
         return ((src, qTy) :< DataCon name argTy)
@@ -257,10 +258,6 @@ generateDeclType (a@(src, kind) :< ty) = ((src, ()) :<) <$> case ty of
     alts <- traverse generateDataCon alts
     return $ DeclTypeData mode name typePats alts
 
-  DeclTypeEnum name alts -> do
-    let qTy = unsourced $ Mono (unsourced (TypeCon name))
-    traverse (\alt -> introCon src alt qTy) alts
-    return $ DeclTypeEnum name alts
 
 
 generateDeclTerm :: Annotated KindCheck DeclTerm -> TypeM (Annotated TypeCheck DeclTerm)
@@ -512,21 +509,15 @@ generatePat' wrap ((src, _) :< pat) = (\(ty, pat, aliased) -> (ty, (src, wrap ty
   PatData name pat -> do
     qTy <- lookupCon src name
     (conTy, _) <- specializeQType src name qTy
-    case conTy of
-      (_ :< TypeFn argTy retTy) -> do
-        layer <- freshLayer
+    layer <- freshLayer
+    case (conTy, pat) of
+      (_ :< TypeFn argTy retTy, Just pat) -> do
         (patArgTy, pat, aliased) <- generatePat' (wrap . layer) pat
         require $ (src, TypeReasonConstructor name) :< Requirement (unsourced (TypeIsEq patArgTy argTy))
-        return (layer retTy, PatData name pat, aliased)
-      _ -> lift $ throwAt TypeCheck src $ "unexpected argument in enum pattern " <> pretty name
-
-  PatEnum name -> do
-    qTy <- lookupCon src name
-    (conTy, _) <- specializeQType src name qTy
-    case conTy of
-      (_ :< TypeFn _ _) -> lift $ throwAt TypeCheck src $ "missing argument in constructor pattern " <> pretty name
-      _  -> do
-        return (conTy, PatEnum name, False)
+        return (layer retTy, PatData name (Just pat), aliased)
+      (_ :< TypeFn _ _, Nothing) -> lift $ throwAt TypeCheck src $ "missing argument in constructor pattern " <> pretty name
+      (_, Just _) -> lift $ throwAt TypeCheck src $ "unexpected argument in constructor pattern " <> pretty name
+      (_, Nothing) -> return (layer conTy, PatData name Nothing, False)
 
   PatHole -> do
     -- treat this as a variable, so that it is dropped like any other unused variable

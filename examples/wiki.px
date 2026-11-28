@@ -1,9 +1,9 @@
 
 -- Examples from Section 2 of the Wiki
 
-enum Suit = Clubs | Diamonds | Hearts | Spades
+datatype Suit = Clubs | Diamonds | Hearts | Spades
 
-datatype Rank = Ace () | Numbered I32 | Jack () | Queen () | King ()
+datatype Rank = Ace | Numbered I32 | Jack | Queen | King
 
 suit_to_str : forall ?v. Suit -> ?v String
 suit_to_str suit = case suit of
@@ -14,10 +14,10 @@ suit_to_str suit = case suit of
 
 rank_eq : (Rank, Rank) -> Bool
 rank_eq = cases
-    (Ace ()     , Ace ()     ) -> True
-    (King ()    , King ()    ) -> True
-    (Queen ()   , Queen ()   ) -> True
-    (Jack ()    , Jack ()    ) -> True
+    (Ace        , Ace        ) -> True
+    (King       , King       ) -> True
+    (Queen      , Queen      ) -> True
+    (Jack       , Jack       ) -> True
     (Numbered n1, Numbered n2) -> n1 == n2
     (_          , _          ) -> False
 

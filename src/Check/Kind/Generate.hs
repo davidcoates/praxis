@@ -14,6 +14,7 @@ import           Print
 import           Stage
 import           Term
 
+import           Control.Monad       (forM_)
 import           Control.Monad.Trans (lift)
 import           Data.List           (nub, sort)
 import qualified Data.Map.Strict     as Map
@@ -186,10 +187,9 @@ generateTypePat typePat@((src, _) :< TypePatVar f var) = case f of
 
 generateDataCon :: Annotated Parse DataCon -> KindM (Annotated KindCheck DataCon)
 generateDataCon (a@(src, _) :< DataCon name arg) = do
-  arg <- generate arg
-  let dataCon = (a :< DataCon name arg)
-  require $ (src, KindReasonType arg) :< Requirement (unsourced (KindIsEq (view annotation arg) (unsourced KindType))) -- TODO should just match kind of data type?
-  return dataCon
+  arg <- traverse generate arg
+  forM_ arg $ \arg -> require $ (src, KindReasonType arg) :< Requirement (unsourced (KindIsEq (view annotation arg) (unsourced KindType))) -- TODO should just match kind of data type?
+  return (a :< DataCon name arg)
 
 
 generateDecl :: Annotated Parse Decl -> KindM (Annotated KindCheck Decl)
@@ -201,7 +201,6 @@ generateDecl (a :< decl) = (a :<) <$> case decl of
     return (DeclRec decls)
      where
       declTypeName (_ :< DeclTypeData _ name _ _) = name
-      declTypeName (_ :< DeclTypeEnum name _)     = name
       preDeclare :: Annotated Parse DeclRec -> KindM (KindM (Annotated KindCheck DeclRec))
       preDeclare (a@(src, _) :< decl) = case decl of
         DeclRecTerm declTerm -> return $ (\declTerm -> a :< DeclRecTerm declTerm) <$> generateDeclTerm declTerm
@@ -237,7 +236,7 @@ generateDeclType' forwardKind ((src, _) :< ty) = case ty of
     let
       deduce :: (Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint) -> [Annotated TypeCheck Type] -> (InstanceOrigin, Instance)
       -- FIXME: remove cast
-      deduce mkConstraint args' = (Trivial, IsInstanceOnlyIf [ mkConstraint (sub (embedSub f) (cast conType)) | (_ :< DataCon _ conType) <- alts ]) where
+      deduce mkConstraint args' = (Trivial, IsInstanceOnlyIf [ mkConstraint (sub (embedSub f) (cast conType)) | (_ :< DataCon _ (Just conType)) <- alts ]) where
         f (_ :< ty) = case ty of
           TypeVar _  n -> n `lookup` specializedVars
           _            -> Nothing
@@ -261,18 +260,6 @@ generateDeclType' forwardKind ((src, _) :< ty) = case ty of
     lift $ checkState . instanceEnv %= Map.insert name instances
     return $ (src, kind) :< DeclTypeData mode name args alts
 
-  DeclTypeEnum name alts -> do
-    let kind = unsourced KindType
-    introCon src name kind
-    let
-      instances = Map.fromList
-        [ (Clone,   \_ -> (Trivial, IsInstance))
-        , (Drop,    \_ -> (Trivial, IsInstance))
-        , (Copy,    \_ -> (Trivial, IsInstance))
-        , (Capture, \_ -> (Trivial, IsInstance))
-        ]
-    lift $ checkState . instanceEnv %= Map.insert name instances
-    return $ (src, kind) :< DeclTypeEnum name alts
 
 
 generateDeclTerm :: Annotated Parse DeclTerm -> KindM (Annotated KindCheck DeclTerm)

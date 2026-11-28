@@ -77,7 +77,7 @@ data Prec (s :: Stage) = Prec Ordering (Annotated s Op)
 data Bind (s :: Stage) = Bind (Annotated s Pat) (Annotated s Exp)
   deriving (Eq, Ord)
 
-data DataCon (s :: Stage) = DataCon Name (Annotated s Type)
+data DataCon (s :: Stage) = DataCon Name (Maybe (Annotated s Type))
   deriving (Eq, Ord)
 
 data DataMode = DataUnboxed | DataBoxed
@@ -99,7 +99,6 @@ data DeclRec (s :: Stage)
 data DeclType (s :: Stage)
   = DeclTypeData DataMode Name [Annotated s TypePat] [Annotated s DataCon]
   | DeclTypeDataSugar (Maybe DataMode) Name [Annotated s TypePat] [Annotated s DataCon]
-  | DeclTypeEnum Name [Name]
   deriving  (Eq, Ord)
 
 data DeclTerm (s :: Stage)
@@ -193,8 +192,7 @@ instance Show Lit where
 
 data Pat (s :: Stage)
   = PatAt Name (Annotated s Pat)
-  | PatData Name (Annotated s Pat)
-  | PatEnum Name
+  | PatData Name (Maybe (Annotated s Pat))
   | PatHole
   | PatLit Lit
   | PatPair (Annotated s Pat) (Annotated s Pat)

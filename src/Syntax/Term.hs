@@ -328,7 +328,7 @@ declSyn :: (SyntaxT f s) => f (Decl s)
 declSyn = _DeclSynSugar <$> keyword KeywordUsing *> conId <*> keyword KeywordEquals *> annotated ty
 
 declType :: (SyntaxT f s) => f (DeclType s)
-declType = declTypeDataSugar <|> printOnly declTypeData <|> declTypeEnum where
+declType = declTypeDataSugar <|> printOnly declTypeData where
 
   declTypeData :: (SyntaxT f s) => f (DeclType s)
   declTypeData = _DeclTypeData <$> keyword KeywordDatatype *> dataMode <*> conId <*> many (annotated typePat) <*> keyword KeywordEquals *> dataCons
@@ -342,13 +342,9 @@ declType = declTypeDataSugar <|> printOnly declTypeData <|> declTypeEnum where
   dataMode :: Syntax f => f DataMode
   dataMode = (_DataBoxed <$> contextual "boxed") <|> (_DataUnboxed <$> contextual "unboxed")
 
-  declTypeEnum :: (SyntaxT f s) => f (DeclType s)
-  declTypeEnum = _DeclTypeEnum <$> keyword KeywordEnum *> conId <*> keyword KeywordEquals *> alts where
-    alts = _Cons <$> conId <*> many (contextual "|" *> conId)
-
 
 dataCon :: (SyntaxT f s) => f (DataCon s)
-dataCon = _DataCon <$> conId <*> annotated ty1
+dataCon = _DataCon <$> conId <*> optional (annotated ty1)
 
 typePat :: (SyntaxT f s) => f (TypePat s)
 typePat =
@@ -365,7 +361,7 @@ bind :: (SyntaxT f s) => f (Bind s)
 bind = _Bind <$> annotated pat <*> keyword KeywordEquals *> annotated exp <|> expected "binding"
 
 pat :: (SyntaxT f s) => f (Pat s)
-pat = prefix' conId (_PatData, annotated pat0) _PatEnum <|> pat0 <|> expected "pattern" where
+pat = _PatData <$> conId <*> optional (annotated pat0) <|> pat0 <|> expected "pattern" where
   pat0 =
     _PatHole <$> special '_' <|>
     _PatLit <$> litNoString <|> -- TODO allow string literals

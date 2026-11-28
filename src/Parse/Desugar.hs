@@ -258,10 +258,6 @@ desugarDeclType recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
     when (recursive && mode == DataUnboxed) $ throwAt Parse src $ "recursive datatype " <> pretty name <> " can not be unboxed"
     return (DeclTypeData mode name args alts)
 
-  DeclTypeEnum name _
-    | recursive -> throwAt Parse src $ "enum " <> pretty name <> " can not be recursive"
-    | otherwise -> recurseTerm desugar decl
-
 
 coalesceDeclTerms :: [Annotated s DeclTerm] -> Praxis [Annotated s DeclTerm]
 coalesceDeclTerms [] = return []
@@ -303,11 +299,11 @@ coalesceDecls (decl:decls) = (decl:) <$> coalesceDecls decls
 desugarPat :: Annotated Initial Pat -> Praxis (Annotated Parse Pat)
 desugarPat (a :< pat) = case pat of
 
-  PatEnum n | n == mkName "True"  -> pure (a :< PatLit (Bool True))
+  PatData n Nothing | n == mkName "True"  -> pure (a :< PatLit (Bool True))
 
-  PatEnum n | n == mkName "False" -> pure (a :< PatLit (Bool False))
+  PatData n Nothing | n == mkName "False" -> pure (a :< PatLit (Bool False))
 
-  _                               -> (a :<) <$> recurseTerm desugar pat
+  _                                       -> (a :<) <$> recurseTerm desugar pat
 
 
 desugarType :: Annotated Initial Type -> Praxis (Annotated Parse Type)

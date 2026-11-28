@@ -16,7 +16,7 @@ import           Term                 (Flavor (..), Lit (..))
 data Keyword
   -- Lower
   = KeywordRead | KeywordIn | KeywordIf | KeywordThen | KeywordElse
-  | KeywordUsing | KeywordDatatype | KeywordEnum | KeywordCases | KeywordCase | KeywordOf
+  | KeywordUsing | KeywordDatatype | KeywordCases | KeywordCase | KeywordOf
   | KeywordWhere | KeywordDo | KeywordForall | KeywordLet | KeywordOperator
   | KeywordSwitch | KeywordRec | KeywordDefer | KeywordSeq
   -- Upper (kinds)
@@ -36,7 +36,6 @@ keywordString = \case
   KeywordElse     -> "else"
   KeywordUsing    -> "using"
   KeywordDatatype -> "datatype"
-  KeywordEnum     -> "enum"
   KeywordCases    -> "cases"
   KeywordCase     -> "case"
   KeywordOf       -> "of"

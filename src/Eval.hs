@@ -106,12 +106,10 @@ evalExp ((src, ty) :< exp) = case exp of
     f x
 
   -- A closure is the partial application of a (top-level) function to the tuple of captured values.
-  Closure captures exp -> do
+  Closure captures name -> do
     values <- traverse (lookupValue src . fst) captures
-    Value.Fn fn <- evalExp exp
-    return $ case values of
-      [] -> Value.Fn fn
-      _  -> Value.Fn (\val -> fn (Value.Pair (foldr1 Value.Pair values) val))
+    Value.Fn fn <- lookupValue src name
+    return (Value.Fn (\val -> fn (Value.Pair (foldr1 Value.Pair values) val)))
 
   Case exp alts -> do
     val <- evalExp exp

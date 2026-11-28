@@ -5,8 +5,8 @@
 -- Every function body is lifted to a top-level declaration, so that after this pass:
 --
 --   * 'Lambda' and 'Cases' appear only as the immediate body of a top-level declaration.
---   * 'Closure' only wraps a 'Var' referring to a top-level function, and denotes the
---     (uncurried) partial application of that function to the tuple of captured values.
+--   * 'Closure' names a top-level function, and denotes the (uncurried) partial application of that function to the
+--     tuple of captured values.
 --     A function with captures @c1 .. cn@ and original type @a -> b@ is lifted with type
 --     @((c1, (.., cn)), a) -> b@.
 --   * 'Where' does not appear; value bindings become 'Let's.
@@ -107,10 +107,9 @@ convertDeclTerm :: Annotated Lower DeclTerm -> ConvertM (Annotated Lower DeclTer
 convertDeclTerm (a :< DeclTermVar name qTy body) = do
   let env = emptyEnv name
   body' <- case view value body of
-    -- A top-level function. The closure wrapper is redundant, since there is nothing to capture.
-    Closure [] fn -> convertFunction env fn
-    Closure _ _   -> error "top-level closure with captures"
-    _             -> convertExp env body
+    Lambda _ _ -> convertFunction env body
+    Cases _    -> convertFunction env body
+    _          -> convertExp env body
   return (a :< DeclTermVar name qTy body')
 convertDeclTerm dt = return dt
 
@@ -130,21 +129,13 @@ convertExp env ((src, ty) :< exp) = case exp of
         f' <- convertExp env f
         return $ case view value f' of
           -- An immediately applied closure can be called directly.
-          Closure caps (_ :< Var code) | not (null caps) ->
-            call src ty (Lifted { liftedName = code, liftedType = view annotation (closureCode f'), liftedCaptures = uncaptures caps }) arg'
+          Closure caps code ->
+            call src ty (Lifted { liftedName = code, liftedType = liftedFnType (uncaptures caps) (view annotation f'), liftedCaptures = uncaptures caps }) arg'
           _ -> (src, ty) :< Apply f' arg'
 
-  -- An anonymous function
-  Closure _ fn -> do
-    fn' <- convertFunction env fn
-    let caps = captures env fn'
-    code <- lift $ freshVar (mkName (nameString (enclosing env) ++ "_lambda"))
-    l <- liftFunction code ty caps fn'
-    return (reference src ty l)
+  Lambda _ _ -> anonymous
 
-  Lambda _ _ -> error "unexpected lambda outside of closure"
-
-  Cases _ -> error "unexpected cases outside of closure"
+  Cases _ -> anonymous
 
   Where body decls -> do
     (env', binds) <- foldM whereDecl (env, []) decls
@@ -165,6 +156,13 @@ convertExp env ((src, ty) :< exp) = case exp of
   _ -> ((src, ty) :<) <$> recurseTerm convertChild exp
 
   where
+    anonymous = do
+      fn' <- convertFunction env ((src, ty) :< exp)
+      let caps = captures env fn'
+      code <- lift $ freshVar (mkName (nameString (enclosing env) ++ "_lambda"))
+      l <- liftFunction code ty caps fn'
+      return (reference src ty l)
+
     convertChild :: forall a. IsTerm a => Annotated Lower a -> ConvertM (Annotated Lower a)
     convertChild child = case typeof (view value child) of
       ExpT -> convertExp env child
@@ -173,15 +171,18 @@ convertExp env ((src, ty) :< exp) = case exp of
     -- Process one declaration of a where block, either lifting it (if it is a function) or turning it in to a let binding.
     whereDecl :: (Env, [(Name, Annotated Lower Exp)]) -> Annotated Lower DeclTerm -> ConvertM (Env, [(Name, Annotated Lower Exp)])
     whereDecl (env, binds) (_ :< DeclTermVar name _ rhs) = case view value rhs of
-      Closure _ fn -> do
-        fn' <- convertFunction env fn
-        let caps = captures env fn'
-        code <- lift $ freshVar name
-        l <- liftFunction code (view annotation rhs) caps fn'
-        return (env { lifted = Map.insert name l (lifted env) }, binds)
+      Lambda _ _ -> liftWhere
+      Cases _    -> liftWhere
       _ -> do
         rhs' <- convertExp env rhs
         return (bind (Set.singleton name) env, binds ++ [(name, rhs')])
+      where
+        liftWhere = do
+          fn' <- convertFunction env rhs
+          let caps = captures env fn'
+          code <- lift $ freshVar name
+          l <- liftFunction code (view annotation rhs) caps fn'
+          return (env { lifted = Map.insert name l (lifted env) }, binds)
     whereDecl acc _ = return acc
 
 convertAlt :: Env -> (Annotated Lower Pat, Annotated Lower Exp) -> ConvertM (Annotated Lower Pat, Annotated Lower Exp)
@@ -207,12 +208,9 @@ liftFunction code fnTy caps fn = do
     [] -> return (fnTy, fn)
     _  -> do
       let
-        (argTy, retTy) = case view value fnTy of
-          TypeFn argTy retTy -> (argTy, retTy)
-          _                  -> error "expected a function type"
-        capsTy = tupleType (map snd caps)
-        paramTy = unsourced (TypePair capsTy argTy)
-        liftedTy = unsourced (TypeFn paramTy retTy)
+        liftedTy = liftedFnType caps fnTy
+        (_ :< TypeFn paramTy retTy) = liftedTy
+        (_ :< TypePair _ argTy) = paramTy
       body <- case view value fn of
         Lambda pat body -> return (Lambda ((Nothing, paramTy) :< PatPair (tuplePat caps) pat) body)
         Cases alts -> do
@@ -228,7 +226,7 @@ liftFunction code fnTy caps fn = do
 reference :: Maybe Source -> Type' -> Lifted -> Annotated Lower Exp
 reference src ty l = case liftedCaptures l of
   []   -> (src, ty) :< Var (liftedName l)
-  caps -> (src, ty) :< Closure [ (name, unsourced (Mono (castType t))) | (name, t) <- caps ] ((Nothing, liftedType l) :< Var (liftedName l))
+  caps -> (src, ty) :< Closure [ (name, castType t) | (name, t) <- caps ] (liftedName l)
 
 -- | A direct call to a lifted function.
 call :: Maybe Source -> Type' -> Lifted -> Annotated Lower Exp -> Annotated Lower Exp
@@ -238,12 +236,13 @@ call src ty l arg = (src, ty) :< Apply code arg' where
     []   -> arg
     caps -> (Nothing, unsourced (TypePair (tupleType (map snd caps)) (view annotation arg))) :< Pair (tupleExp caps) arg
 
-closureCode :: Annotated Lower Exp -> Annotated Lower Exp
-closureCode (_ :< Closure _ code) = code
-closureCode _                     = error "expected a closure"
+-- | The type of a function with the given (non-empty) captures, lifted from the given function type.
+liftedFnType :: Captures -> Type' -> Type'
+liftedFnType caps (_ :< TypeFn argTy retTy) = unsourced (TypeFn (unsourced (TypePair (tupleType (map snd caps)) argTy)) retTy)
+liftedFnType _ _                            = error "expected a function type"
 
-uncaptures :: [(Name, Annotated Lower QType)] -> Captures
-uncaptures caps = [ (name, uncastType t) | (name, _ :< Mono t) <- caps ]
+uncaptures :: [(Name, Annotated Lower Type)] -> Captures
+uncaptures caps = [ (name, uncastType t) | (name, t) <- caps ]
 
 
 -- * Capture tuples
@@ -275,7 +274,7 @@ captures env fn = Map.toAscList (Map.filterWithKey (\name _ -> name `Set.member`
 freeVars :: Annotated Lower Exp -> Map Name Type'
 freeVars ((_, ty) :< exp) = case exp of
   Var name             -> Map.singleton name ty
-  Closure caps code    -> Map.fromList (uncaptures caps) <> freeVars code
+  Closure caps _       -> Map.fromList (uncaptures caps)
   Lambda pat body      -> freeVars body `without` patNames pat
   Cases alts           -> foldMap alt alts
   Case scrut alts      -> freeVars scrut <> foldMap alt alts

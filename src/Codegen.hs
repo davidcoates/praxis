@@ -182,14 +182,12 @@ genExp env ((_, ty) :< exp) = case exp of
 
   Apply f arg -> genApply env ty f arg
 
-  Closure caps (_ :< Var f) | (_ :< TypeFn arg _) <- ty -> do
+  Closure caps f | (_ :< TypeFn arg _) <- ty -> do
     k <- lookupKnown f
-    vals <- forM caps $ \(name, qTy) -> case Map.lookup name env of
-      Just v  -> return (captureType qTy, v)
+    vals <- forM caps $ \(name, t) -> case Map.lookup name env of
+      Just v  -> return (captureType t, v)
       Nothing -> codegenError ("unknown captured variable " ++ nameString name)
     makeClosure k arg vals
-
-  Closure _ _ -> codegenError "closure over a non-function"
 
   Con c -> do
     (ci, d, payloadTy) <- lookupCon c
@@ -267,12 +265,11 @@ genExp env ((_, ty) :< exp) = case exp of
   _ -> codegenError "unexpected expression"
 
 -- | Types carry no annotation in either stage, so they can be freely cast.
-captureType :: Annotated Lower QType -> Type'
-captureType (_ :< Mono t) = cast t where
+captureType :: Annotated Lower Type -> Type'
+captureType = cast where
   cast :: forall a. IsTerm a => Annotated Lower a -> Annotated TypeCheck a
   cast ((src, _) :< term) = case termT :: TermT a of
     TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
-captureType _ = error "codegen: polymorphic capture"
 
 pair :: Operand -> Operand -> Builder Operand
 pair x@(Op tx _) y@(Op ty _) = do

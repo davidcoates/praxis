@@ -152,7 +152,7 @@ data Exp (s :: Stage)
   = Apply (Annotated s Exp) (Annotated s Exp)
   | Case (Annotated s Exp) [(Annotated s Pat, Annotated s Exp)]
   | Cases [(Annotated s Pat, Annotated s Exp)]
-  | Closure [(Name, Annotated s QType)] (Annotated s Exp)
+  | Closure [(Name, Annotated s Type)] Name
   | Con Name
   | Defer (Annotated s Exp) (Annotated s Exp)
   | DoSugar [Annotated s Stmt]

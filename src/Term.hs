@@ -157,7 +157,7 @@ data Exp (s :: Stage)
   | Defer (Annotated s Exp) (Annotated s Exp)
   | DoSugar [Annotated s Stmt]
   | If (Annotated s Exp) (Annotated s Exp) (Annotated s Exp)
-  | Inbuilt Inbuilt
+  | Inbuilt Inbuilt (Substitution s)
   | Lambda (Annotated s Pat) (Annotated s Exp)
   | Let (Annotated s Bind) (Annotated s Exp)
   | Lit Lit
@@ -166,7 +166,8 @@ data Exp (s :: Stage)
   | Pair (Annotated s Exp) (Annotated s Exp)
   | Seq (Annotated s Exp) (Annotated s Exp)
   | Sig (Annotated s Exp) (Annotated s Type)
-  | Specialize (Annotated s Exp) (Substitution s)
+  | SpecializeCon Name (Substitution s)
+  | SpecializeVar Name (Substitution s)
   | Switch [(Annotated s Exp, Annotated s Exp)]
   | Unit
   | Var Name

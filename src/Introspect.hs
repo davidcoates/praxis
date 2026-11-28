@@ -226,7 +226,7 @@ instance IsTerm Exp where
     Defer a b       -> Defer <$> f a <*> f b
     DoSugar ss      -> DoSugar <$> traverse f ss
     If a b c        -> If <$> f a <*> f b <*> f c
-    Inbuilt i       -> pure (Inbuilt i)
+    Inbuilt i xs    -> Inbuilt i <$> pairs f xs
     Lambda a b      -> Lambda <$> f a <*> f b
     Let a b         -> Let <$> f a <*> f b
     Lit l           -> pure (Lit l)
@@ -235,7 +235,8 @@ instance IsTerm Exp where
     Pair a b        -> Pair <$> f a <*> f b
     Seq a b         -> Seq <$> f a <*> f b
     Sig e t         -> Sig <$> f e <*> f t
-    Specialize e xs -> Specialize <$> f e <*> pairs f xs
+    SpecializeCon n xs -> SpecializeCon n <$> pairs f xs
+    SpecializeVar n xs -> SpecializeVar n <$> pairs f xs
     Switch as       -> Switch <$> pairs f as
     Unit            -> pure Unit
     Var n           -> pure (Var n)

@@ -89,7 +89,7 @@ applySubst subst term = lift $ evalStateT (normalize (sub (embedSub f) term)) em
 -- Must enumerate each case so GHC can reduce the Annotation type family.
 monomorphize :: forall a. IsTerm a => Annotated TypeCheck a -> MonoM (Annotated Lower a)
 monomorphize term = ($ term) $ case typeof (view value term) of
-  -- Exp: dispatches to monomorphizeExp for Specialize elimination
+  -- Exp: dispatches to monomorphizeExp for SpecializeVar and SpecializeCon elimination
   ExpT            -> monomorphizeExp
   -- All remaining nodes: annotation is () or same type on both sides
   BindT           -> auto
@@ -117,20 +117,16 @@ monomorphize term = ($ term) $ case typeof (view value term) of
 monomorphizeExp :: Annotated TypeCheck Exp -> MonoM (Annotated Lower Exp)
 monomorphizeExp ((src, ty) :< exp) = case exp of
 
-  Specialize inner subst -> case view value inner of
+  SpecializeVar name subst -> do
+    monoName <- specialize name subst
+    return ((src, ty) :< Var monoName)
 
-    Var name -> do
-      monoName <- specialize name subst
-      return ((src, ty) :< Var monoName)
-
-    Con name -> do
-      Just dataName <- lift $ (lowerState . conToDataType) `uses` Map.lookup name
-      _ <- specializeDataType dataName subst
-      let monoTypes = map snd (normalizeSubst subst)
-      Just monoConName <- lift $ (lowerState . specializations) `uses` Map.lookup (name, monoTypes)
-      return ((src, ty) :< Con monoConName)
-
-    Inbuilt _ -> ((src, ty) :<) <$> recurseTerm monomorphize exp
+  SpecializeCon name subst -> do
+    Just dataName <- lift $ (lowerState . conToDataType) `uses` Map.lookup name
+    _ <- specializeDataType dataName subst
+    let monoTypes = map snd (normalizeSubst subst)
+    Just monoConName <- lift $ (lowerState . specializations) `uses` Map.lookup (name, monoTypes)
+    return ((src, ty) :< Con monoConName)
 
   Where body decls -> do
     let (wherePolyDecls, whereMonoDecls) = partition isPolymorphic decls
@@ -213,7 +209,7 @@ specializeDataType :: Name -> Substitution TypeCheck -> MonoM Name
 specializeDataType dataName subst = do
   let subst' = normalizeSubst subst
       types  = map snd subst'
-  existing <- lift $ (lowerState . specializations) `uses` Map.lookup (dataName, types)
+  existing <- lift $ (lowerState . dataSpecializations) `uses` Map.lookup (dataName, types)
   case existing of
     Just monoDataName -> return monoDataName
     Nothing -> do
@@ -222,7 +218,7 @@ specializeDataType dataName subst = do
 
       -- Register mono data type name FIRST (before processing body, handles recursion)
       monoDataName <- lift $ freshVar dataName
-      lift $ lowerState . specializations %= Map.insert (dataName, types) monoDataName
+      lift $ lowerState . dataSpecializations %= Map.insert (dataName, types) monoDataName
 
       -- Register a mono name for each constructor
       monoConNames <- forM cons $ \(_ :< DataCon conName _) -> do
@@ -234,11 +230,11 @@ specializeDataType dataName subst = do
       specData <- applySubst subst' polyDecl
 
       -- Build a type-rewriting function: TypeApply (TypeCon n) args -> TypeCon monoN
-      -- Snapshot taken here, after registering all mono names for this data type and its
-      -- constructors, but before processing nested specializations. This is intentional:
-      -- rewriteTy only needs to resolve type constructors referenced in the body of this
-      -- data type, which must already be registered (either pre-existing or just added above).
-      specializationMap <- lift $ use (lowerState . specializations)
+      -- Snapshot taken here, after registering the mono name for this data type, but before
+      -- processing nested specializations. This is intentional: rewriteTy only needs to resolve
+      -- type constructors referenced in the body of this data type, which must already be
+      -- registered (either pre-existing or just added above).
+      specializationMap <- lift $ use (lowerState . dataSpecializations)
       let rewriteTy :: Annotated TypeCheck Type -> Maybe (Annotated TypeCheck Type)
           rewriteTy ty = case unapplyTypeCon ty of
             Just (n, args) ->

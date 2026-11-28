@@ -36,7 +36,7 @@ import           Codegen.Builder
 import           Codegen.IR
 import           Common
 import           Lower.Monomorphize  (normalizeSubst)
-import           Lower.State         (polyDataDecls, specializations)
+import           Lower.State         (dataSpecializations, polyDataDecls)
 import           Praxis              hiding (abort, fresh)
 import           Print               ()
 import           Stage
@@ -68,7 +68,7 @@ canonType ty = case view value ty of
     Just (n, [a]) | n == mkName "Array" -> (\a' -> unsourced (TypeApply (unsourced (TypeCon n)) a')) <$> canonType a
     Just (n, args) -> do
       polys <- lift $ use (lowerState . polyDataDecls)
-      specs <- lift $ use (lowerState . specializations)
+      specs <- lift $ use (lowerState . dataSpecializations)
       case Map.lookup n polys of
         Just (_ :< DeclTypeData _ _ typePats _) -> do
           let key = map snd (normalizeSubst (zip typePats args))

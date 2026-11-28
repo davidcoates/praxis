@@ -20,7 +20,7 @@ import           Data.Foldable       (foldMap, foldlM)
 import           Data.Graph          (SCC (..), stronglyConnComp)
 import           Data.List           (nub, partition, sort)
 import qualified Data.Map.Strict     as Map
-import           Data.Maybe          (isJust, mapMaybe)
+import           Data.Maybe          (fromMaybe, isJust, mapMaybe)
 import qualified Data.Set            as Set
 import           Prelude             hiding (drop, log)
 
@@ -209,7 +209,7 @@ generateDecl (a@(src, _) :< decl) = (a :<) <$> case decl of
     let
       renames = Set.fromList [ rename | (_ :< DeclRecTerm (_ :< DeclTermVar rename _ _)) <- decls ]
       var :: Annotated TypeCheck Exp -> Set.Set Name
-      var (_ :< exp) = case exp of { Var name -> Set.singleton name; _ -> Set.empty }
+      var (_ :< exp) = case exp of { Var name -> Set.singleton name; SpecializeVar name _ -> Set.singleton name; _ -> Set.empty }
       refs exp = Set.toList (renames `Set.intersection` extract (embedMonoid var) exp)
       sccs = stronglyConnComp [ ((src, rename), rename, refs exp) | (_ :< DeclRecTerm ((src, _) :< DeclTermVar rename _ exp)) <- decls ]
     lift $ series [ throwAt TypeCheck src ("variable " <> pretty rename <> " is not recursive") | AcyclicSCC (src, rename) <- sccs ]
@@ -352,7 +352,7 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
     qTy <- lookupCon src name
     (ty, subst) <- specializeQType src name qTy
     case subst of
-      Just subst -> return (ty :< Specialize ((src, ty) :< Con name) subst)
+      Just subst -> return (ty :< SpecializeCon name subst)
       Nothing    -> return (ty :< Con name)
 
   Defer exp1 exp2 -> do
@@ -453,21 +453,19 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
         (ty, subst) <- specializeQType src name qTy
         let ty' = unsourced (TypeApplyOp staticRef ty)
         case subst of
-          Just subst -> return (ty' :< Specialize ((src, ty') :< Var rename) subst)
+          Just subst -> return (ty' :< SpecializeVar rename subst)
           Nothing    -> return (ty' :< Var rename)
       Just _ -> do
         (rename, ty, subst) <- useVar src name
         case subst of
-          Just subst -> return (ty :< Specialize ((src, ty) :< Var rename) subst)
+          Just subst -> return (ty :< SpecializeVar rename subst)
           Nothing    -> return (ty :< Var rename)
       Nothing -> do
         entry <- lift $ (checkState . typeState . inbuiltEnv) `uses` Map.lookup name
         case entry of
           Just (inbuilt, qTy) -> do
             (ty, subst) <- specializeQType src name qTy
-            case subst of
-              Just spec -> return (ty :< Specialize ((src, ty) :< Inbuilt inbuilt) spec)
-              Nothing   -> return (ty :< Inbuilt inbuilt)
+            return (ty :< Inbuilt inbuilt (fromMaybe [] subst))
           Nothing -> lift $ throwAt TypeCheck src $ "variable " <> pretty name <> " is not in scope"
 
   Where exp decls -> scope src $ do

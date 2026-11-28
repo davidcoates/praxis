@@ -77,14 +77,13 @@ instance (IsTerm a, IsStage s, x ~ Annotation s a) => Pretty (Tag (Maybe Source,
 hideLabel :: IsTerm a => a s -> Bool
 hideLabel x = case typeof x of
   ExpT -> case x of
-    Pair _ _       -> True
-    Apply _ _      -> True
-    Closure _ _    -> True
-    Lambda _ _     -> True
-    Read _ _       -> True
-    Specialize _ _ -> True
-    Sig _ _        -> True
-    _              -> False
+    Pair _ _    -> True
+    Apply _ _   -> True
+    Closure _ _ -> True
+    Lambda _ _  -> True
+    Read _ _    -> True
+    Sig _ _     -> True
+    _           -> False
   PatT -> case x of
     PatPair _ _ -> True -- Note: Not trivial due to references/views: e.g. [?v (a, b)] (a, b) ~ ([?v a] a, ([?v b] b), but still simple enough to ignore.
     _           -> False

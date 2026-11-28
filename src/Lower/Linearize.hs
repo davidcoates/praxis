@@ -240,7 +240,7 @@ inbuiltApply :: Inbuilt -> Type' -> Name -> Type' -> Annotated Lower Exp
 inbuiltApply inbuilt retTy x xTy = (Nothing, retTy) :< Apply fn ((Nothing, xTy) :< Var x) where
   fnTy = unsourced (TypeFn xTy retTy)
   spec = [ (unsourced (TypePatVar Plain (mkName "a")), castType xTy) ]
-  fn = (Nothing, fnTy) :< Specialize ((Nothing, fnTy) :< Inbuilt inbuilt) spec
+  fn = (Nothing, fnTy) :< Inbuilt inbuilt spec
 
 -- | Types carry no annotation in either stage, so they can be freely cast.
 castType :: Annotated TypeCheck Type -> Annotated Lower Type

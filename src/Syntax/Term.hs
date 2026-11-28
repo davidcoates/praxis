@@ -458,9 +458,10 @@ exp = exp6 `join` (_Sig, keyword KeywordColon *> annotated ty) <|> expected "exp
     _VarRefSugar <$> varIdRef <|>
     _Var <$> varId <|>
     _Con <$> conId <|>
-    _Inbuilt <$> inbuilt <|>
+    _Inbuilt <$> inbuilt <*> empty <|>
     _Lit <$> lit <|>
-    printOnly (_Specialize <$> annotated exp0 <*> empty) <|>
+    printOnly (_SpecializeVar <$> varId <*> empty) <|>
+    printOnly (_SpecializeCon <$> conId <*> empty) <|>
     tuple _Unit _Pair exp <|> -- Note: Grouping parentheses are handled here
     expected "expression(0)"
 

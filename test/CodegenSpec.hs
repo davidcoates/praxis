@@ -162,6 +162,8 @@ datatype Color = Red | Green | Blue
 
 datatype Option a = None () | Some a
 
+datatype Box a = Box a
+
 datatype Shape = Circle I32 | Rect (I32, I32)
 
 next : Color -> Color
@@ -174,6 +176,9 @@ unwrap : (Option I32, I32) -> I32
 unwrap (o, d) = case o of
   Some x  -> x
   None () -> d
+
+unbox : forall a. Box a -> a
+unbox (Box x) = x
 
 area : Shape -> I32
 area = cases
@@ -191,7 +196,9 @@ main () = do
     Rect (5, y) -> y
     _           -> 0
   put_int n
-|] "" "(Green, Red)\n3\n9\n24\n(Some Green, Rect (1, 2))\n6\n"
+  put_int (unbox (Box 7))
+  print (Box 'c', Box True)
+|] "" "(Green, Red)\n3\n9\n24\n(Some Green, Rect (1, 2))\n6\n7\n(Box 'c', Box True)\n"
 
 
   program clang "closures" [r|

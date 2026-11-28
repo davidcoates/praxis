@@ -133,9 +133,7 @@ evalExp ((src, ty) :< exp) = case exp of
     Value.Bool cond <- evalExp condExp
     if cond then evalExp thenExp else evalExp elseExp
 
-  Inbuilt inbuilt -> evalInbuilt inbuilt []
-
-  Specialize (_ :< Inbuilt inbuilt) specialization -> evalInbuilt inbuilt specialization
+  Inbuilt inbuilt specialization -> evalInbuilt inbuilt specialization
 
   Lambda pat exp -> return $ Value.Fn $ \val -> save (evalState . valueEnv) $ forceMatch src val pat >> evalExp exp
 

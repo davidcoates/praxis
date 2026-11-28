@@ -197,11 +197,11 @@ genExp env ((_, ty) :< exp) = case exp of
       Nothing -> constructData d ci unitConst
       Just _  -> conFunction c >>= staticClosure
 
-  Inbuilt inbuilt -> inbuiltKnown inbuilt ty >>= staticClosure
+  Inbuilt inbuilt _ -> inbuiltKnown inbuilt ty >>= staticClosure
 
-  Specialize (_ :< Inbuilt inbuilt) _ -> inbuiltKnown inbuilt ty >>= staticClosure
+  SpecializeCon _ _ -> codegenError "specialization survived lowering"
 
-  Specialize _ _ -> codegenError "specialization survived lowering"
+  SpecializeVar _ _ -> codegenError "specialization survived lowering"
 
   Case scrut alts -> do
     s <- genExp env scrut
@@ -294,11 +294,7 @@ genApply env ty f@((_, fTy) :< fExp) arg = case fExp of
     payload <- genExp env arg
     constructData d ci payload
 
-  Inbuilt inbuilt -> do
-    k <- inbuiltKnown inbuilt fTy
-    genExp env arg >>= callKnown k
-
-  Specialize (_ :< Inbuilt inbuilt) _ -> do
+  Inbuilt inbuilt _ -> do
     k <- inbuiltKnown inbuilt fTy
     genExp env arg >>= callKnown k
 

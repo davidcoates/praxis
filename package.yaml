@@ -37,6 +37,7 @@ dependencies:
 
 ghc-options:
 - -Wincomplete-patterns
+- -Wunused-imports
 
 library:
   source-dirs: src

@@ -6,7 +6,7 @@ import           Common
 import           Introspect
 import           Parse.Parse.Parser (parse)
 import           Praxis
-import           Print
+import           Print              ()
 import           Term
 import           Token
 

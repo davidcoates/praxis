@@ -39,11 +39,11 @@ operator (_ ++ _) = concat where
 rec
   datatype boxed List a = Nil ( ) | Cons ( a , List a )
 rec
-  copy : forall ?v a . ?v List a -> List ( ?v a ) = cases
+  copy : forall ?v a . ?v List a -> List ( ?v a ) = \ arg -> case arg of
     Nil ( ) -> Nil ( )
     Cons ( x , xs ) -> Cons ( x , copy xs )
 rec
-  concat : forall ?v ?w a . ( ?v List a , ?w List a ) -> List ( { ?v , ?w } a ) = cases
+  concat : forall ?v ?w a . ( ?v List a , ?w List a ) -> List ( { ?v , ?w } a ) = \ arg -> case arg of
     ( Nil ( ) , Nil ( ) ) -> Nil ( )
     ( Cons ( x , xs ) , ys ) -> Cons ( x : { ?v , ?w } a , concat ( xs , ys ) )
     ( Nil ( ) , ys ) -> copy ( ys : { ?v , ?w } List a )
@@ -53,11 +53,11 @@ rec
 rec
   datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
 rec
-  copy : forall ?v a . ?v List a -> List ( ?v a ) = [?v List a -> List ( ?v a )] cases
+  copy : forall ?v a . ?v List a -> List ( ?v a ) = \ [?v List a] arg -> [List ( ?v a )] case [?v List a] arg of
     [?v List a] Nil [( )] ( ) -> [( ) -> List ( ?v a )] Nil [( )] ( )
     [?v List a] Cons ( [?v a] x , [?v List a] xs ) -> [( ?v a , List ( ?v a ) ) -> List ( ?v a )] Cons ( [?v a] x , [?v List a -> List ( ?v a )] copy [?v List a] xs )
 rec
-  concat : forall ?v ?w a . ( ?v List a , ?w List a ) -> List ( { ?v , ?w } a ) = [( ?v List a , ?w List a ) -> List ( { ?v , ?w } a )] cases
+  concat : forall ?v ?w a . ( ?v List a , ?w List a ) -> List ( { ?v , ?w } a ) = \ [( ?v List a , ?w List a )] arg -> [List ( { ?v , ?w } a )] case [( ?v List a , ?w List a )] arg of
     ( [?v List a] Nil [( )] ( ) , [?w List a] Nil [( )] ( ) ) -> [( ) -> List ( { ?v , ?w } a )] Nil [( )] ( )
     ( [?v List a] Cons ( [?v a] x , [?v List a] xs ) , [?w List a] ys ) -> [( { ?v , ?w } a , List ( { ?v , ?w } a ) ) -> List ( { ?v , ?w } a )] Cons ( [?v a] x : { ?v , ?w } a , [( ?v List a , ?w List a ) -> List ( { ?v , ?w } a )] concat ( [?v List a] xs , [?w List a] ys ) )
     ( [?v List a] Nil [( )] ( ) , [?w List a] ys ) -> [{ ?v , ?w } List a -> List ( { ?v , ?w } a )] copy ( [?w List a] ys : { ?v , ?w } List a )

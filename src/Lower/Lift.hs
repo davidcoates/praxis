@@ -4,7 +4,7 @@
 --
 -- Every function body is lifted to a top-level declaration, so that after this pass:
 --
---   * 'Lambda' and 'Cases' appear only as the immediate body of a top-level declaration.
+--   * 'Lambda' appears only as the immediate body of a top-level declaration.
 --   * 'Closure' names a top-level function, and denotes the (uncurried) partial application of that function to the
 --     tuple of captured values.
 --     A function with captures @c1 .. cn@ and original type @a -> b@ is lifted with type
@@ -108,7 +108,6 @@ convertDeclTerm (a :< DeclTermVar name qTy body) = do
   let env = emptyEnv name
   body' <- case view value body of
     Lambda _ _ -> convertFunction env body
-    Cases _    -> convertFunction env body
     _          -> convertExp env body
   return (a :< DeclTermVar name qTy body')
 convertDeclTerm dt = return dt
@@ -134,8 +133,6 @@ convertExp env ((src, ty) :< exp) = case exp of
           _ -> (src, ty) :< Apply f' arg'
 
   Lambda _ _ -> anonymous
-
-  Cases _ -> anonymous
 
   Where body decls -> do
     (env', binds) <- foldM whereDecl (env, []) decls
@@ -172,7 +169,6 @@ convertExp env ((src, ty) :< exp) = case exp of
     whereDecl :: (Env, [(Name, Annotated Typed Exp)]) -> Annotated Typed DeclTerm -> ConvertM (Env, [(Name, Annotated Typed Exp)])
     whereDecl (env, binds) (_ :< DeclTermVar name _ rhs) = case view value rhs of
       Lambda _ _ -> liftWhere
-      Cases _    -> liftWhere
       _ -> do
         rhs' <- convertExp env rhs
         return (bind (Set.singleton name) env, binds ++ [(name, rhs')])
@@ -188,11 +184,10 @@ convertExp env ((src, ty) :< exp) = case exp of
 convertAlt :: Env -> (Annotated Typed Pat, Annotated Typed Exp) -> ConvertM (Annotated Typed Pat, Annotated Typed Exp)
 convertAlt env (pat, exp) = (pat,) <$> convertExp (bind (patNames pat) env) exp
 
--- | Convert the body of a function ('Lambda' or 'Cases'), leaving the function itself in place.
+-- | Convert the body of a 'Lambda', leaving the 'Lambda' itself in place.
 convertFunction :: Env -> Annotated Typed Exp -> ConvertM (Annotated Typed Exp)
 convertFunction env ((src, ty) :< fn) = ((src, ty) :<) <$> case fn of
   Lambda pat body -> Lambda pat <$> convertExp (bind (patNames pat) env) body
-  Cases alts      -> Cases <$> mapM (convertAlt env) alts
   _               -> error "expected a function"
 
 bind :: Set Name -> Env -> Env
@@ -204,21 +199,13 @@ bind names env = env { locals = locals env <> names }
 -- | Emit a top-level declaration for a function with the given captures, returning how to refer to it.
 liftFunction :: Name -> Type' -> Captures -> Annotated Typed Exp -> ConvertM Lifted
 liftFunction code fnTy caps fn = do
-  (liftedTy, body) <- case caps of
-    [] -> return (fnTy, fn)
-    _  -> do
-      let
-        liftedTy = liftedFnType caps fnTy
-        (_ :< TypeFn paramTy retTy) = liftedTy
-        (_ :< TypePair _ argTy) = paramTy
-      body <- case view value fn of
-        Lambda pat body -> return (Lambda ((Nothing, paramTy) :< PatPair (tuplePat caps) pat) body)
-        Cases alts -> do
-          arg <- lift $ freshVar (mkName "arg")
-          let scrut = (Nothing, argTy) :< Var arg
-          return (Lambda ((Nothing, paramTy) :< PatPair (tuplePat caps) ((Nothing, argTy) :< PatVar arg)) ((Nothing, retTy) :< Case scrut alts))
-        _ -> error "expected a function"
-      return (liftedTy, (Nothing, liftedTy) :< body)
+  let
+    (liftedTy, body) = case caps of
+      [] -> (fnTy, fn)
+      _  -> (ty, (Nothing, ty) :< Lambda ((Nothing, paramTy) :< PatPair (tuplePat caps) pat) inner) where
+        ty = liftedFnType caps fnTy
+        (_ :< TypeFn paramTy _) = ty
+        (_ :< Lambda pat inner) = fn
   emit $ unsourced (DeclTerm (unsourced (DeclTermVar code (Just (unsourced (Mono liftedTy))) body)))
   return Lifted { liftedName = code, liftedType = liftedTy, liftedCaptures = caps }
 
@@ -273,7 +260,6 @@ freeVars ((_, ty) :< exp) = case exp of
   Var name             -> Map.singleton name ty
   Closure caps _       -> Map.fromList caps
   Lambda pat body      -> freeVars body `without` patNames pat
-  Cases alts           -> foldMap alt alts
   Case scrut alts      -> freeVars scrut <> foldMap alt alts
   Let (_ :< Bind pat rhs) body -> freeVars rhs <> (freeVars body `without` patNames pat)
   Where body decls     -> foldr whereDecl (freeVars body) decls

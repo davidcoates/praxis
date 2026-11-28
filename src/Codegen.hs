@@ -114,7 +114,6 @@ collectType (_ :< decl) = case decl of
 collectTerm :: Annotated Typed DeclTerm -> Builder ()
 collectTerm (_ :< DeclTermVar name _ body@((_, ty) :< exp)) = case exp of
   Lambda _ _ | (_ :< TypeFn arg ret) <- ty -> knownFns %= Map.insert name (Known (symbolOf name) arg ret)
-  Cases _    | (_ :< TypeFn arg ret) <- ty -> knownFns %= Map.insert name (Known (symbolOf name) arg ret)
   _ -> do
     lt <- lowerType ty
     addGlobal (GlobalVar (symbolOf name) lt Zero False)
@@ -128,7 +127,6 @@ genTerm (_ :< DeclTermVar name _ ((_, ty) :< exp)) = do
     (Just k, Lambda pat body) -> function k $ \arg -> do
       env <- bindIrrefutable Map.empty arg pat
       genExp env body
-    (Just k, Cases alts) -> function k $ \arg -> genAlts Map.empty (knownRet k) arg alts
     _ -> return ()
   where
     function k body = do
@@ -261,8 +259,6 @@ genExp env ((_, ty) :< exp) = case exp of
   Sig e _ -> genExp env e
 
   Lambda _ _ -> codegenError "lambda survived lifting"
-
-  Cases _ -> codegenError "cases survived lifting"
 
   _ -> codegenError "unexpected expression"
 

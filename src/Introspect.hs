@@ -216,7 +216,6 @@ instance IsTerm Exp where
   recurseTerm f = \case
     Apply a b          -> Apply <$> f a <*> f b
     Case a as          -> Case <$> f a <*> pairs f as
-    Cases as           -> Cases <$> pairs f as
     Closure cs n       -> Closure <$> traverse (second f) cs <*> pure n
     Con n              -> pure (Con n)
     Defer a b          -> Defer <$> f a <*> f b
@@ -232,6 +231,7 @@ instance IsTerm Exp where
     SpecializeCon n xs -> SpecializeCon n <$> pairs f xs
     SpecializeVar n xs -> SpecializeVar n <$> pairs f xs
     Sugar x            -> Sugar <$> case x of
+      Cases as  -> Cases <$> pairs f as
       Do ss     -> Do <$> traverse f ss
       Mixfix ts -> Mixfix <$> traverse f ts
       VarRef n  -> pure (VarRef n)

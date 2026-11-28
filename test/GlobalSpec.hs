@@ -42,11 +42,11 @@ total = sum xs + sum xs
 rec
   datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
 rec
-  sum : forall &r . &r List I32 -> I32 = [&r List I32 -> I32] cases
+  sum : forall &r . &r List I32 -> I32 = \ [&r List I32] arg -> [I32] case [&r List I32] arg of
     [&r List I32] Nil [( )] ( ) -> [I32] 0
     [&r List I32] Cons ( [I32] x , [&r List I32] xs ) -> [( I32 , I32 ) -> I32] add ( [I32] x , [&r List I32 -> I32] sum [&r List I32] xs )
 rec
-  consume : List I32 -> ( ) = [List I32 -> ( )] cases
+  consume : List I32 -> ( ) = \ [List I32] arg -> [( )] case [List I32] arg of
     [List I32] Nil [( )] ( ) -> [( )] ( )
     [List I32] Cons ( [I32] hole , [List I32] xs ) -> [List I32 -> ( )] consume [List I32] xs
 xs = [( I32 , List I32 ) -> List I32] Cons ( [I32] 1 , [( I32 , List I32 ) -> List I32] Cons ( [I32] 2 , [( ) -> List I32] Nil [( )] ( ) ) )
@@ -80,11 +80,11 @@ ys = xs
 rec
   datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
 rec
-  sum : forall &r . &r List I32 -> I32 = [&r List I32 -> I32] cases
+  sum : forall &r . &r List I32 -> I32 = \ [&r List I32] arg -> [I32] case [&r List I32] arg of
     [&r List I32] Nil [( )] ( ) -> [I32] 0
     [&r List I32] Cons ( [I32] x , [&r List I32] xs ) -> [( I32 , I32 ) -> I32] add ( [I32] x , [&r List I32 -> I32] sum [&r List I32] xs )
 rec
-  consume : List I32 -> ( ) = [List I32 -> ( )] cases
+  consume : List I32 -> ( ) = \ [List I32] arg -> [( )] case [List I32] arg of
     [List I32] Nil [( )] ( ) -> [( )] ( )
     [List I32] Cons ( [I32] hole , [List I32] xs ) -> [List I32 -> ( )] consume [List I32] xs
 xs = [( I32 , List I32 ) -> List I32] Cons ( [I32] 1 , [( I32 , List I32 ) -> List I32] Cons ( [I32] 2 , [( ) -> List I32] Nil [( )] ( ) ) )

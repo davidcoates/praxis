@@ -419,15 +419,15 @@ _Snoc = Prism (\(xs, x) -> xs ++ [x]) (\xs -> case reverse xs of { [] -> Nothing
 -- | Whether an expression form extends as far right as possible when parsed.
 extendsRight :: Exp s -> Bool
 extendsRight = \case
-  Read _ _    -> True
-  Lambda _ _  -> True
-  If _ _ _    -> True
-  Let _ _     -> True
-  Case _ _    -> True
-  Cases _     -> True
-  Switch _    -> True
-  Sugar (Do _) -> True
-  _           -> False
+  Read _ _        -> True
+  Lambda _ _      -> True
+  If _ _ _        -> True
+  Let _ _         -> True
+  Case _ _        -> True
+  Sugar (Cases _) -> True
+  Switch _        -> True
+  Sugar (Do _)    -> True
+  _               -> False
 
 tok :: (SyntaxT f s) => f (Tok s)
 tok = printOnly (_TokOp <$> symbol <|> _TokExp <$> annotated exp) <|> expected "token"
@@ -446,7 +446,7 @@ exp = exp6 `join` (_Sig, keyword KeywordColon *> annotated ty) <|> expected "exp
     _Read <$> keyword KeywordRead *> varId <*> keyword KeywordIn *> annotated exp <|>
     _Sugar <$> _Do <$> keyword KeywordDo *> block (annotated stmt) <|>
     _Case <$> keyword KeywordCase *> annotated exp <*> keyword KeywordOf *> block alt <|>
-    _Cases <$> keyword KeywordCases *> block alt <|>
+    _Sugar <$> _Cases <$> keyword KeywordCases *> block alt <|>
     _If <$> keyword KeywordIf *> annotated exp <*> keyword KeywordThen *> annotated exp <*> keyword KeywordElse *> annotated exp <|>
     _Lambda <$> keyword KeywordLambda *> alt <|>
     printOnly (_Closure <$> closureCaptures <*> varId) <|>

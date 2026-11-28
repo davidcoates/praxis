@@ -116,8 +116,6 @@ evalExp ((src, ty) :< exp) = case exp of
     val <- evalExp exp
     evalCase src val alts
 
-  Cases alts -> return $ Value.Fn $ \val -> save (evalState . valueEnv) $ evalCase src val alts
-
   Con name -> do
     case ty of
       (_ :< TypeFn _ _) -> return $ Value.Fn (\val -> return $ Value.Data name (Just val))

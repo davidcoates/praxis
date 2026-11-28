@@ -90,8 +90,6 @@ linearizeExp isCopy ((src, ty) :< exp) = ((src, ty) :<) <$> case exp of
 
   Lambda pat body -> Lambda pat <$> (go body >>= scope pat)
 
-  Cases alts -> Cases <$> mapM alt alts
-
   Case scrut alts -> Case <$> go scrut <*> mapM alt alts
 
   Let (b :< Bind pat rhs) body -> do

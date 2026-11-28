@@ -341,13 +341,6 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
     require $ (src, TypeReasonCaseCongruence) :< Requirement (unsourced (TypeIsEq (view annotation exp) ty1)) -- TODO probably should pick a better name for this
     return (ty2 :< Case exp alts)
 
-  Cases alts -> closure src $ do
-    alts <- parallel src (map generateAlt alts)
-    ty1 <- equals (map fst alts) TypeReasonCaseCongruence
-    ty2 <- equals (map snd alts) TypeReasonCaseCongruence
-    let ty = unsourced (TypeFn ty1 ty2)
-    return (ty :< Cases alts)
-
   Con name -> do
     qTy <- lookupCon src name
     (ty, subst) <- specializeQType src name qTy

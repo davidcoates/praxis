@@ -172,11 +172,11 @@ rec
 rec
   datatype boxed List a = Nil | Cons ( a , List a )
 rec
-  map : forall ?v a b . ( ?v a -> b ) -> ?v List a -> List b = \ f -> cases
+  map : forall ?v a b . ( ?v a -> b ) -> ?v List a -> List b = \ f -> \ arg -> case arg of
     Nil -> Nil
     Cons ( x , xs ) -> Cons ( f x , map f xs )
 rec
-  sum : forall &r . &r List I32 -> I32 = cases
+  sum : forall &r . &r List I32 -> I32 = \ arg -> case arg of
     Nil -> 0
     Cons ( x , xs ) -> add ( x , sum xs )
 |]
@@ -185,11 +185,11 @@ rec
 rec
   datatype boxed List a = [forall a . List a] Nil | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
 rec
-  map : forall ?v a b . ( ?v a -> b ) -> ?v List a -> List b = \ [?v a -> b] f -> [?v List a -> List b] cases
+  map : forall ?v a b . ( ?v a -> b ) -> ?v List a -> List b = \ [?v a -> b] f -> \ [?v List a] arg -> [List b] case [?v List a] arg of
     [?v List a] Nil -> [List b] Nil
     [?v List a] Cons ( [?v a] x , [?v List a] xs ) -> [( b , List b ) -> List b] Cons ( [?v a -> b] f [?v a] x , [( ?v a -> b ) -> ?v List a -> List b] map [?v a -> b] f [?v List a] xs )
 rec
-  sum : forall &r . &r List I32 -> I32 = [&r List I32 -> I32] cases
+  sum : forall &r . &r List I32 -> I32 = \ [&r List I32] arg -> [I32] case [&r List I32] arg of
     [&r List I32] Nil -> [I32] 0
     [&r List I32] Cons ( [I32] x , [&r List I32] xs ) -> [( I32 , I32 ) -> I32] add ( [I32] x , [&r List I32 -> I32] sum [&r List I32] xs )
 |]

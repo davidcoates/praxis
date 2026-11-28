@@ -124,7 +124,7 @@ g x = f x where
 f = \ [I32] x -> [I32] [I32 -> I32] f [I32] x where
   f : I32 -> I32 = \ [I32] x -> [I32] x
 g = \ [I32] x -> [I32] [I32 -> I32] f [I32] x where
-  f = [I32 -> I32] cases
+  f = \ [I32] arg -> [I32] case [I32] arg of
     [I32] 0 -> [I32] 1
     [I32] n -> [( I32 , I32 ) -> I32] multiply ( [I32 -> I32] f ( [( I32 , I32 ) -> I32] subtract ( [I32] n , [I32] 1 ) ) , [I32] n )
 |]

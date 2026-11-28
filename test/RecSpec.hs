@@ -23,14 +23,14 @@ rec
 
     it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 rec
-  fac = cases
+  fac = \ arg -> case arg of
     0 -> 1 : I64
     n -> multiply ( n , fac ( subtract ( n , 1 ) ) )
 |]
 
     it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 rec
-  fac = [I64 -> I64] cases
+  fac = \ [I64] arg -> [I64] case [I64] arg of
     [I64] 0 -> [I64] 1 : I64
     [I64] n -> [( I64 , I64 ) -> I64] multiply ( [I64] n , [I64 -> I64] fac ( [( I64 , I64 ) -> I64] subtract ( [I64] n , [I64] 1 ) ) )
 |]
@@ -56,20 +56,20 @@ rec
 
     it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
 rec
-  is_even = cases
+  is_even = \ arg -> case arg of
     0 -> True
     n -> is_odd ( subtract ( n , 1 ) )
-  is_odd = cases
+  is_odd = \ arg -> case arg of
     0 -> False
     n -> is_even ( subtract ( n , 1 ) )
 |]
 
     it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 rec
-  is_even = [I32 -> Bool] cases
+  is_even = \ [I32] arg -> [Bool] case [I32] arg of
     [I32] 0 -> [Bool] True
     [I32] n -> [I32 -> Bool] is_odd ( [( I32 , I32 ) -> I32] subtract ( [I32] n , [I32] 1 ) )
-  is_odd = [I32 -> Bool] cases
+  is_odd = \ [I32] arg -> [Bool] case [I32] arg of
     [I32] 0 -> [Bool] False
     [I32] n -> [I32 -> Bool] is_even ( [( I32 , I32 ) -> I32] subtract ( [I32] n , [I32] 1 ) )
 |]

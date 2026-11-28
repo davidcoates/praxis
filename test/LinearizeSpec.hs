@@ -40,10 +40,10 @@ read_only xs = read xs in sum xs
     it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed List = Nil ( ) | Cons ( I32 , List )
 rec
-  consume : List I32 -> ( ) = cases
+  consume : List I32 -> ( ) = \ arg -> case arg of
     Nil ( ) -> ( )
     Cons ( hole , xs ) -> consume xs defer drop hole
-sum : &r List I32 -> I32 = cases
+sum : &r List I32 -> I32 = \ arg -> case arg of
   Nil ( ) -> 0
   Cons ( x , xs ) -> add ( x , sum xs )
 read_only : List I32 -> I32 = \ xs -> ( read xs in sum xs ) defer drop xs
@@ -62,7 +62,7 @@ one_branch (b, xs) = if b then consume xs else ()
     it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed List = Nil ( ) | Cons ( I32 , List )
 rec
-  consume : List I32 -> ( ) = cases
+  consume : List I32 -> ( ) = \ arg -> case arg of
     Nil ( ) -> ( )
     Cons ( hole , xs ) -> consume xs defer drop hole
 one_branch : ( Bool , List I32 ) -> ( ) = \ ( b , xs ) -> if b then consume xs else ( ) defer drop xs
@@ -83,7 +83,7 @@ nested (b, xs) = consume (if b then xs else Nil ())
     it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed List = Nil ( ) | Cons ( I32 , List )
 rec
-  consume : List I32 -> ( ) = cases
+  consume : List I32 -> ( ) = \ arg -> case arg of
     Nil ( ) -> ( )
     Cons ( hole , xs ) -> consume xs defer drop hole
 nested : ( Bool , List I32 ) -> ( ) = \ ( b , xs ) -> consume ( if b then xs else Nil ( ) defer drop xs )
@@ -105,10 +105,10 @@ in_switch (n, xs) = switch
     it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed List = Nil ( ) | Cons ( I32 , List )
 rec
-  consume : List I32 -> ( ) = cases
+  consume : List I32 -> ( ) = \ arg -> case arg of
     Nil ( ) -> ( )
     Cons ( hole , xs ) -> consume xs defer drop hole
-sum : &r List I32 -> I32 = cases
+sum : &r List I32 -> I32 = \ arg -> case arg of
   Nil ( ) -> 0
   Cons ( x , xs ) -> add ( x , sum xs )
 in_switch : ( I32 , List I32 ) -> I32 = \ ( n , xs ) -> switch
@@ -133,10 +133,10 @@ let_scope xs = let ys = xs in read ys in sum ys
     it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed List = Nil ( ) | Cons ( I32 , List )
 rec
-  consume : List I32 -> ( ) = cases
+  consume : List I32 -> ( ) = \ arg -> case arg of
     Nil ( ) -> ( )
     Cons ( hole , xs ) -> consume xs defer drop hole
-sum : &r List I32 -> I32 = cases
+sum : &r List I32 -> I32 = \ arg -> case arg of
   Nil ( ) -> 0
   Cons ( x , xs ) -> add ( x , sum xs )
 let_scope : List I32 -> I32 = \ xs -> let ys = xs in ( read ys in sum ys ) defer drop ys
@@ -168,11 +168,11 @@ explicit xs = drop xs
 rec
   datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
 rec
-  sum : forall &r . &r List I32 -> I32 = [&r List I32 -> I32] cases
+  sum : forall &r . &r List I32 -> I32 = \ [&r List I32] arg -> [I32] case [&r List I32] arg of
     [&r List I32] Nil [( )] ( ) -> [I32] 0
     [&r List I32] Cons ( [I32] x , [&r List I32] xs ) -> [( I32 , I32 ) -> I32] add ( [I32] x , [&r List I32 -> I32] sum [&r List I32] xs )
 rec
-  consume : List I32 -> ( ) = [List I32 -> ( )] cases
+  consume : List I32 -> ( ) = \ [List I32] arg -> [( )] case [List I32] arg of
     [List I32] Nil [( )] ( ) -> [( )] ( )
     [List I32] Cons ( [I32] hole , [List I32] xs ) -> [List I32 -> ( )] consume [List I32] xs
 explicit : List I32 -> ( ) = \ [List I32] xs -> [List I32 -> ( )] drop [List I32] xs
@@ -259,10 +259,10 @@ g (b, xs) = switch
     it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed List = Nil ( ) | Cons ( I32 , List )
 rec
-  consume : List I32 -> ( ) = cases
+  consume : List I32 -> ( ) = \ arg -> case arg of
     Nil ( ) -> ( )
     Cons ( hole , xs ) -> consume xs defer drop hole
-sum : &r List I32 -> I32 = cases
+sum : &r List I32 -> I32 = \ arg -> case arg of
   Nil ( ) -> 0
   Cons ( x , xs ) -> add ( x , sum xs )
 g : ( Bool , List I32 ) -> ( ) = \ ( b , xs ) -> switch

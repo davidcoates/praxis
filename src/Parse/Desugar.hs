@@ -109,6 +109,10 @@ desugarExp (a@(src, _) :< exp) = case exp of
 
   Sugar sugar -> case sugar of
 
+    Cases alts -> do
+      arg <- freshVar (mkName "arg")
+      desugarExp (a :< Lambda (a :< PatVar arg) (a :< Case (a :< Var arg) alts))
+
     Do stmts -> desugarStmts stmts where
       desugarStmts :: [Annotated Bare Stmt] -> Praxis (Annotated Bare Exp)
       desugarStmts [stmt]
@@ -231,7 +235,6 @@ desugarDeclRec (a@(src, _) :< decl) = (a :<) <$> case decl of
 expIsFunction :: Annotated s Exp -> Bool
 expIsFunction (_ :< exp) = case exp of
   Lambda _ _ -> True
-  Cases  _   -> True
   _          -> False
 
 

@@ -129,9 +129,12 @@ definePrisms ''DataCon
 definePrisms ''DataMode
 definePrisms ''Decl
 definePrisms ''DeclRec
+definePrisms ''DeclSugar
 definePrisms ''DeclTerm
+definePrisms ''DeclTermSugar
 definePrisms ''DeclType
 definePrisms ''Exp
+definePrisms ''ExpSugar
 definePrisms ''Pat
 definePrisms ''Program
 definePrisms ''Stmt
@@ -299,7 +302,7 @@ declRec =
   expected "recursive declaration"
 
 declOp :: (SyntaxT f s) => f (Decl s)
-declOp = _DeclOpSugar <$> keyword KeywordOperator *> annotated op <*> keyword KeywordEquals *> varId <*> annotated opRules
+declOp = _DeclSugar <$> _DeclOp <$> keyword KeywordOperator *> annotated op <*> keyword KeywordEquals *> varId <*> annotated opRules
 
 op :: (SyntaxT f s) => f (Op s)
 op = _Op <$> special '(' *> atLeast 2 atom <* special ')' <|> expected "operator section"  where
@@ -325,7 +328,7 @@ prec = _Prec <$> ordering <*> annotated op where
     _EQ <$> contextual "equal"
 
 declSyn :: (SyntaxT f s) => f (Decl s)
-declSyn = _DeclSynSugar <$> keyword KeywordUsing *> conId <*> keyword KeywordEquals *> annotated ty
+declSyn = _DeclSugar <$> _DeclSyn <$> keyword KeywordUsing *> conId <*> keyword KeywordEquals *> annotated ty
 
 declType :: (SyntaxT f s) => f (DeclType s)
 declType = declTypeDataSugar <|> printOnly declTypeData where
@@ -352,7 +355,7 @@ typePat =
   expected "type variable"
 
 declTerm :: (SyntaxT f s) => f (DeclTerm s)
-declTerm = prefix varId (_DeclTermSigSugar, declTermSig) (_DeclTermDefSugar, declTermDef) <|> printOnly declTermVar <|> expected "term declaration" where
+declTerm = _DeclTermSugar <$> prefix varId (_DeclTermSig, declTermSig) (_DeclTermDef, declTermDef) <|> printOnly declTermVar <|> expected "term declaration" where
   declTermSig = keyword KeywordColon *> annotated qTy
   declTermDef = annotated pat `until` keyword KeywordEquals <*> annotated exp
   declTermVar = _DeclTermVar <$> varId <*> (_Just <$> keyword KeywordColon *> annotated qTy) <*> keyword KeywordEquals *> annotated exp
@@ -423,7 +426,7 @@ extendsRight = \case
   Case _ _    -> True
   Cases _     -> True
   Switch _    -> True
-  DoSugar _   -> True
+  Sugar (Do _) -> True
   _           -> False
 
 tok :: (SyntaxT f s) => f (Tok s)
@@ -441,7 +444,7 @@ exp = exp6 `join` (_Sig, keyword KeywordColon *> annotated ty) <|> expected "exp
   extending = Prism id (\e -> if extendsRight (view value e) then Just e else Nothing)
   exp3 =
     _Read <$> keyword KeywordRead *> varId <*> keyword KeywordIn *> annotated exp <|>
-    _DoSugar <$> keyword KeywordDo *> block (annotated stmt) <|>
+    _Sugar <$> _Do <$> keyword KeywordDo *> block (annotated stmt) <|>
     _Case <$> keyword KeywordCase *> annotated exp <*> keyword KeywordOf *> block alt <|>
     _Cases <$> keyword KeywordCases *> block alt <|>
     _If <$> keyword KeywordIf *> annotated exp <*> keyword KeywordThen *> annotated exp <*> keyword KeywordElse *> annotated exp <|>
@@ -451,10 +454,10 @@ exp = exp6 `join` (_Sig, keyword KeywordColon *> annotated ty) <|> expected "exp
     _Switch <$> keyword KeywordSwitch *> block switch <|>
     exp2 <|> expected "expression(3)"
   exp2 = mixfix <$> some (annotated (_TokOp <$> symbol <|> _TokExp <$> annotated exp1)) <|> printOnly exp1 <|> expected "expression(2)"
-  mixfix = Prism (\ts -> case ts of { [_ :< TokExp e] -> view value e; _ -> MixfixSugar ts }) (\case { MixfixSugar ts -> Just ts; _ -> Nothing })
+  mixfix = Prism (\ts -> case ts of { [_ :< TokExp e] -> view value e; _ -> Sugar (Mixfix ts) }) (\case { Sugar (Mixfix ts) -> Just ts; _ -> Nothing })
   exp1 = left _Apply exp0 <|> expected "expression(1)"
   exp0 =
-    _VarRefSugar <$> varIdRef <|>
+    _Sugar <$> _VarRef <$> varIdRef <|>
     _Var <$> varId <|>
     _Con <$> conId <|>
     _Inbuilt <$> inbuilt <*> empty <|>

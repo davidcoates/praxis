@@ -13,9 +13,12 @@ module Term
   , DataMode(..)
   , Decl(..)
   , DeclRec(..)
+  , DeclSugar(..)
   , DeclTerm(..)
+  , DeclTermSugar(..)
   , DeclType(..)
   , Exp(..)
+  , ExpSugar(..)
   , Inbuilt(..)
   , Lit(..)
   , Pat(..)
@@ -84,11 +87,15 @@ data DataMode = DataUnboxed | DataBoxed
   deriving (Eq, Ord)
 
 data Decl (s :: Stage)
-  = DeclOpSugar (Annotated s Op) Name (Annotated s OpRules)
-  | DeclRec [Annotated s DeclRec]
-  | DeclSynSugar Name (Annotated s Type)
+  = DeclRec [Annotated s DeclRec]
+  | DeclSugar (DeclSugar s)
   | DeclTerm (Annotated s DeclTerm)
   | DeclType (Annotated s DeclType)
+  deriving (Eq, Ord)
+
+data DeclSugar (s :: Stage)
+  = DeclOp (Annotated s Op) Name (Annotated s OpRules)
+  | DeclSyn Name (Annotated s Type)
   deriving (Eq, Ord)
 
 data DeclRec (s :: Stage)
@@ -103,8 +110,12 @@ data DeclType (s :: Stage)
 
 data DeclTerm (s :: Stage)
   = DeclTermVar Name (Maybe (Annotated s QType)) (Annotated s Exp)
-  | DeclTermDefSugar Name [Annotated s Pat] (Annotated s Exp)
-  | DeclTermSigSugar Name (Annotated s QType)
+  | DeclTermSugar (DeclTermSugar s)
+  deriving (Eq, Ord)
+
+data DeclTermSugar (s :: Stage)
+  = DeclTermDef Name [Annotated s Pat] (Annotated s Exp)
+  | DeclTermSig Name (Annotated s QType)
   deriving (Eq, Ord)
 
 -- TODO constraints
@@ -155,24 +166,28 @@ data Exp (s :: Stage)
   | Closure [(Name, Annotated s Type)] Name
   | Con Name
   | Defer (Annotated s Exp) (Annotated s Exp)
-  | DoSugar [Annotated s Stmt]
   | If (Annotated s Exp) (Annotated s Exp) (Annotated s Exp)
   | Inbuilt Inbuilt (Substitution s)
   | Lambda (Annotated s Pat) (Annotated s Exp)
   | Let (Annotated s Bind) (Annotated s Exp)
   | Lit Lit
-  | MixfixSugar [Annotated s Tok]
   | Read Name (Annotated s Exp)
   | Pair (Annotated s Exp) (Annotated s Exp)
   | Seq (Annotated s Exp) (Annotated s Exp)
   | Sig (Annotated s Exp) (Annotated s Type)
   | SpecializeCon Name (Substitution s)
   | SpecializeVar Name (Substitution s)
+  | Sugar (ExpSugar s)
   | Switch [(Annotated s Exp, Annotated s Exp)]
   | Unit
   | Var Name
-  | VarRefSugar Name
   | Where (Annotated s Exp) [Annotated s DeclTerm]
+  deriving (Eq, Ord)
+
+data ExpSugar (s :: Stage)
+  = Do [Annotated s Stmt]
+  | Mixfix [Annotated s Tok]
+  | VarRef Name
   deriving (Eq, Ord)
 
 -- TODO: Array literals?

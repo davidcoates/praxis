@@ -167,11 +167,12 @@ instance IsTerm Decl where
   termT = DeclT
   recurseAnnotation _ _ _ = trivial
   recurseTerm f = \case
-    DeclOpSugar o d rs -> DeclOpSugar <$> f o <*> pure d <*> f rs
-    DeclRec ds         -> DeclRec <$> traverse f ds
-    DeclSynSugar n t   -> DeclSynSugar n <$> f t
-    DeclTerm d         -> DeclTerm <$> f d
-    DeclType d         -> DeclType <$> f d
+    DeclRec ds  -> DeclRec <$> traverse f ds
+    DeclSugar x -> DeclSugar <$> case x of
+      DeclOp o d rs -> DeclOp <$> f o <*> pure d <*> f rs
+      DeclSyn n t   -> DeclSyn n <$> f t
+    DeclTerm d  -> DeclTerm <$> f d
+    DeclType d  -> DeclType <$> f d
 
 instance IsTerm DeclRec where
   termT = DeclRecT
@@ -184,9 +185,10 @@ instance IsTerm DeclTerm where
   termT = DeclTermT
   recurseAnnotation _ _ _ = trivial
   recurseTerm f = \case
-    DeclTermVar n t e       -> DeclTermVar n <$> traverse f t <*> f e
-    DeclTermDefSugar n ps e -> DeclTermDefSugar n <$> traverse f ps <*> f e
-    DeclTermSigSugar n t    -> DeclTermSigSugar n <$> f t
+    DeclTermVar n t e -> DeclTermVar n <$> traverse f t <*> f e
+    DeclTermSugar x   -> DeclTermSugar <$> case x of
+      DeclTermDef n ps e -> DeclTermDef n <$> traverse f ps <*> f e
+      DeclTermSig n t    -> DeclTermSig n <$> f t
 
 instance IsTerm DeclType where
   termT = DeclTypeT
@@ -212,30 +214,31 @@ instance IsTerm Exp where
     KindedT -> trivial
     TypedT  -> f
   recurseTerm f = \case
-    Apply a b       -> Apply <$> f a <*> f b
-    Case a as       -> Case <$> f a <*> pairs f as
-    Cases as        -> Cases <$> pairs f as
-    Closure cs n    -> Closure <$> traverse (second f) cs <*> pure n
-    Con n           -> pure (Con n)
-    Defer a b       -> Defer <$> f a <*> f b
-    DoSugar ss      -> DoSugar <$> traverse f ss
-    If a b c        -> If <$> f a <*> f b <*> f c
-    Inbuilt i xs    -> Inbuilt i <$> pairs f xs
-    Lambda a b      -> Lambda <$> f a <*> f b
-    Let a b         -> Let <$> f a <*> f b
-    Lit l           -> pure (Lit l)
-    MixfixSugar ts  -> MixfixSugar <$> traverse f ts
-    Read n a        -> Read n <$> f a
-    Pair a b        -> Pair <$> f a <*> f b
-    Seq a b         -> Seq <$> f a <*> f b
-    Sig e t         -> Sig <$> f e <*> f t
+    Apply a b          -> Apply <$> f a <*> f b
+    Case a as          -> Case <$> f a <*> pairs f as
+    Cases as           -> Cases <$> pairs f as
+    Closure cs n       -> Closure <$> traverse (second f) cs <*> pure n
+    Con n              -> pure (Con n)
+    Defer a b          -> Defer <$> f a <*> f b
+    If a b c           -> If <$> f a <*> f b <*> f c
+    Inbuilt i xs       -> Inbuilt i <$> pairs f xs
+    Lambda a b         -> Lambda <$> f a <*> f b
+    Let a b            -> Let <$> f a <*> f b
+    Lit l              -> pure (Lit l)
+    Read n a           -> Read n <$> f a
+    Pair a b           -> Pair <$> f a <*> f b
+    Seq a b            -> Seq <$> f a <*> f b
+    Sig e t            -> Sig <$> f e <*> f t
     SpecializeCon n xs -> SpecializeCon n <$> pairs f xs
     SpecializeVar n xs -> SpecializeVar n <$> pairs f xs
-    Switch as       -> Switch <$> pairs f as
-    Unit            -> pure Unit
-    Var n           -> pure (Var n)
-    VarRefSugar n   -> pure (VarRefSugar n)
-    Where a bs      -> Where <$> f a <*> traverse f bs
+    Sugar x            -> Sugar <$> case x of
+      Do ss     -> Do <$> traverse f ss
+      Mixfix ts -> Mixfix <$> traverse f ts
+      VarRef n  -> pure (VarRef n)
+    Switch as          -> Switch <$> pairs f as
+    Unit               -> pure Unit
+    Var n              -> pure (Var n)
+    Where a bs         -> Where <$> f a <*> traverse f bs
 
 instance IsTerm Pat where
   termT = PatT

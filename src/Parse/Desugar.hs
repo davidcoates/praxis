@@ -73,7 +73,7 @@ collectFreeVars x = collectFreeVars' x where
     where continue = getConst $ recurseTerm (Const . collectFreeVars') x
 
 
--- Helper for desugaring "&". It turns top-level VarRefSugar into Var and returns the name of such variables
+-- Helper for desugaring "&". It turns top-level VarRef into Var and returns the name of such variables
 desugarExpRef :: Annotated Bare Exp -> Praxis (Annotated Bare Exp, Set Name)
 desugarExpRef (a :< exp) = case exp of
 
@@ -87,7 +87,7 @@ desugarExpRef (a :< exp) = case exp of
     (exp2, readVars2) <- desugarExpRef exp2
     return (a :< Pair exp1 exp2, readVars1 `Set.union` readVars2)
 
-  VarRefSugar var -> return (a :< Var var, Set.singleton var)
+  Sugar (VarRef var) -> return (a :< Var var, Set.singleton var)
 
   _ -> do
     exp <- desugarExp (a :< exp)
@@ -107,27 +107,29 @@ desugarExp (a@(src, _) :< exp) = case exp of
         unrollReads (v:vs) = (a :< Read v (unrollReads vs))
     return (unrollReads (Set.elems readVars))
 
-  DoSugar stmts -> desugarStmts stmts where
-    desugarStmts :: [Annotated Bare Stmt] -> Praxis (Annotated Bare Exp)
-    desugarStmts [stmt]
-      | (_ :< StmtExp exp)   <- stmt = desugarExp exp
-      | (_ :< StmtBind bind) <- stmt = throwAt (view source stmt) ("do block must end in an expression" :: String)
-    desugarStmts (stmt:stmts)
-      | (_ :< StmtExp exp) <- stmt = do
-        exp1 <- desugarExp exp
-        exp2 <- desugarStmts stmts
-        let a = (view source exp1 <> view source exp2, ())
-        return (a :< Seq exp1 exp2)
-      | (_ :< StmtBind bind) <- stmt = do
-        bind <- desugar bind
-        exp <- desugarStmts stmts
-        let a = (view source bind <> view source exp, ())
-        return (a :< Let bind exp)
+  Sugar sugar -> case sugar of
 
-  -- Call Mixfix.parse to fold the token sequence into a single expression, then desugar that expression
-  MixfixSugar tokens -> Mixfix.parse src tokens >>= desugar
+    Do stmts -> desugarStmts stmts where
+      desugarStmts :: [Annotated Bare Stmt] -> Praxis (Annotated Bare Exp)
+      desugarStmts [stmt]
+        | (_ :< StmtExp exp)   <- stmt = desugarExp exp
+        | (_ :< StmtBind bind) <- stmt = throwAt (view source stmt) ("do block must end in an expression" :: String)
+      desugarStmts (stmt:stmts)
+        | (_ :< StmtExp exp) <- stmt = do
+          exp1 <- desugarExp exp
+          exp2 <- desugarStmts stmts
+          let a = (view source exp1 <> view source exp2, ())
+          return (a :< Seq exp1 exp2)
+        | (_ :< StmtBind bind) <- stmt = do
+          bind <- desugar bind
+          exp <- desugarStmts stmts
+          let a = (view source bind <> view source exp, ())
+          return (a :< Let bind exp)
 
-  VarRefSugar var -> throwAt src $ "observed variable " <> pretty var <> " is not in a valid read context"
+    -- Call Mixfix.parse to fold the token sequence into a single expression, then desugar that expression
+    Mixfix tokens -> Mixfix.parse src tokens >>= desugar
+
+    VarRef var -> throwAt src $ "observed variable " <> pretty var <> " is not in a valid read context"
 
   Con n | n == mkName "True"  -> pure (a :< Lit (Bool True))
 
@@ -182,31 +184,32 @@ desugarOpRules op ((src, _) :< OpRules rules) = do
 desugarDecl :: Annotated Bare Decl -> Praxis (Maybe (Annotated Bare Decl))
 desugarDecl (a@(src, _) :< decl) = case decl of
 
-  DeclOpSugar op name rules -> do
-
-    op@(_ :< Op parts) <- desugarOp op
-    (assoc, precs) <- desugarOpRules op rules
-
-    let checkNoAssoc = unless (isNothing assoc) $ throwAt src $ "associativity can not be specified for non-infix op " <> pretty op
-    fixity <- case (head parts, last parts) of
-      (Nothing, Nothing) -> return (Infix assoc)
-      (Nothing,  Just _) -> checkNoAssoc >> return Postfix
-      (Just _,  Nothing) -> checkNoAssoc >> return Prefix
-      (Just _,   Just _) -> checkNoAssoc >> return Closed
-
-    registerOp src op (name, fixity) precs
-
-    return Nothing
-
-
   DeclRec decls -> do
     decls <- traverse desugarDeclRec decls >>= coalesceDeclRecs
     return $ Just (a :< DeclRec decls)
 
-  DeclSynSugar name ty -> do
-    ty <- desugar ty
-    parseState . typeSynonyms %= Map.insert name ty
-    return Nothing
+  DeclSugar sugar -> case sugar of
+
+    DeclOp op name rules -> do
+
+      op@(_ :< Op parts) <- desugarOp op
+      (assoc, precs) <- desugarOpRules op rules
+
+      let checkNoAssoc = unless (isNothing assoc) $ throwAt src $ "associativity can not be specified for non-infix op " <> pretty op
+      fixity <- case (head parts, last parts) of
+        (Nothing, Nothing) -> return (Infix assoc)
+        (Nothing,  Just _) -> checkNoAssoc >> return Postfix
+        (Just _,  Nothing) -> checkNoAssoc >> return Prefix
+        (Just _,   Just _) -> checkNoAssoc >> return Closed
+
+      registerOp src op (name, fixity) precs
+
+      return Nothing
+
+    DeclSyn name ty -> do
+      ty <- desugar ty
+      parseState . typeSynonyms %= Map.insert name ty
+      return Nothing
 
   DeclTerm decl -> do
     decl <- desugarDeclTerm True False decl
@@ -235,17 +238,19 @@ expIsFunction (_ :< exp) = case exp of
 desugarDeclTerm :: Bool -> Bool -> Annotated Bare DeclTerm -> Praxis (Annotated Bare DeclTerm)
 desugarDeclTerm top recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
 
-  DeclTermDefSugar name args exp -> do
-    args <- traverse desugarPat args
-    let
-      curry :: [Annotated Bare Pat] -> Annotated Bare Exp -> Annotated Bare Exp
-      curry []     e = e
-      curry (p:ps) e = (view source p <> view source e, ()) :< Lambda p (curry ps e)
-    exp <- curry args <$> desugarExp exp
-    when (recursive && not (expIsFunction exp)) $ throwAt src $ "non-function " <> pretty name <> " can not be recursive"
-    return $ DeclTermVar name Nothing exp
+  DeclTermSugar sugar -> case sugar of
 
-  DeclTermSigSugar _ _ -> recurseTerm desugar decl -- handled by coalesce*
+    DeclTermDef name args exp -> do
+      args <- traverse desugarPat args
+      let
+        curry :: [Annotated Bare Pat] -> Annotated Bare Exp -> Annotated Bare Exp
+        curry []     e = e
+        curry (p:ps) e = (view source p <> view source e, ()) :< Lambda p (curry ps e)
+      exp <- curry args <$> desugarExp exp
+      when (recursive && not (expIsFunction exp)) $ throwAt src $ "non-function " <> pretty name <> " can not be recursive"
+      return $ DeclTermVar name Nothing exp
+
+    DeclTermSig _ _ -> recurseTerm desugar decl -- handled by coalesce*
 
 
 desugarDeclType :: Bool -> Annotated Bare DeclType -> Praxis (Annotated Bare DeclType)
@@ -261,7 +266,7 @@ desugarDeclType recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
 coalesceDeclTerms :: [Annotated s DeclTerm] -> Praxis [Annotated s DeclTerm]
 coalesceDeclTerms [] = return []
 coalesceDeclTerms (decl:decls) = case decl of
-  (a1@(src, _) :< DeclTermSigSugar name1 sig) -> case decls of
+  (a1@(src, _) :< DeclTermSugar (DeclTermSig name1 sig)) -> case decls of
     ((a2 :< DeclTermVar name2 _ exp):decls) | name1 == name2 -> do
       let decl = (a1 <> a2) :< DeclTermVar name2 (Just sig) exp
       decls <- coalesceDeclTerms decls

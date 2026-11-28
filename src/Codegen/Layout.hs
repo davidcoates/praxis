@@ -33,7 +33,7 @@ import           Check.Type.Instance (Truth (..), isRef, unapplyTypeCon)
 import           Codegen.Builder
 import           Codegen.IR
 import           Common
-import           Lower.Monomorphize  (normalizeSubst)
+import           Lower.Monomorphize  (specKey)
 import           Lower.State         (dataSpecializations, polyDataDecls)
 import           Praxis              hiding (abort, fresh)
 import           Print               ()
@@ -67,7 +67,7 @@ canonType ty = case view value ty of
       specs <- lift $ use (lowerState . dataSpecializations)
       case Map.lookup n polys of
         Just (_ :< DeclTypeData _ _ typePats _) -> do
-          let key = map snd (normalizeSubst (zip typePats args))
+          let key = specKey (zip typePats args)
           case Map.lookup (n, key) specs of
             Just mono -> return (unsourced (TypeCon mono))
             Nothing   -> codegenError ("no specialization of data type " ++ typeName ty)

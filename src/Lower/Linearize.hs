@@ -238,11 +238,3 @@ inbuiltApply inbuilt retTy x xTy = (Nothing, retTy) :< Apply fn ((Nothing, xTy) 
   fnTy = unsourced (TypeFn xTy retTy)
   fn = (Nothing, fnTy) :< Inbuilt inbuilt [xTy]
 
--- | The variables bound by a pattern, with their types.
-patVars :: Annotated Typed Pat -> [(Name, Type')]
-patVars ((_, ty) :< pat) = case pat of
-  PatAt name inner -> (name, ty) : patVars inner
-  PatData _ inner  -> foldMap patVars inner
-  PatPair l r      -> patVars l ++ patVars r
-  PatVar name      -> [(name, ty)]
-  _                -> []

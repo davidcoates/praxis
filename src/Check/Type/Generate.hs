@@ -515,11 +515,7 @@ generateAlt (pat, exp) = scope (view source pat) $ do
 
 generatePat :: Annotated Kinded Pat -> TypeM (Annotated Typed Pat)
 generatePat pat = do
-  let names = extract (embedMonoid f) pat
-      f (_ :< pat) = case pat of
-        PatVar n  -> [n]
-        PatAt n _ -> [n]
-        _         -> []
+  let names = map fst (patVars pat)
   unless (isDistinct names) $ lift $ throwAt (view source pat) ("variables are not distinct" :: String)
   (_, pat, _) <- generatePat' id pat
   return pat

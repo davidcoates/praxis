@@ -3,7 +3,7 @@
 
 module Lower.Monomorphize
   ( run
-  , normalizeSubst
+  , specKey
   ) where
 
 import           Check.Type.Instance (unapplyTypeCon)

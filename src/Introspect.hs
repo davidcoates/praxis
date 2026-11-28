@@ -7,6 +7,7 @@ module Introspect
   , embedMonoid
   , sub
   , extract
+  , patVars
   ) where
 
 import           Common
@@ -101,6 +102,15 @@ sub f x = case f x of
 
 extract :: forall m a s. (Monoid m, IsTerm a, IsStage s) => (forall b. IsTerm b => Annotated s b -> m) -> Annotated s a -> m
 extract f x = f x <> (getConst $ recurse (Const . extract f) x)
+
+-- | The variables a pattern binds, with their annotations, in binding order.
+patVars :: forall s. IsStage s => Annotated s Pat -> [(Name, Annotation s Pat)]
+patVars = extract (embedMonoid f) where
+  f :: Annotated s Pat -> [(Name, Annotation s Pat)]
+  f ((_, a) :< pat) = case pat of
+    PatAt name _ -> [(name, a)]
+    PatVar name  -> [(name, a)]
+    _            -> []
 
 embedSub :: forall a s. (IsTerm a, IsStage s) => (Annotated s a -> Maybe (Annotated s a)) -> (forall b. IsTerm b => Annotated s b -> Maybe (Annotated s b))
 embedSub f x = transferM f x where

@@ -276,9 +276,4 @@ without :: Map Name a -> Set Name -> Map Name a
 without = Map.withoutKeys
 
 patNames :: Annotated Typed Pat -> Set Name
-patNames (_ :< pat) = case pat of
-  PatAt name inner -> Set.insert name (patNames inner)
-  PatData _ inner  -> foldMap patNames inner
-  PatPair l r      -> patNames l <> patNames r
-  PatVar name      -> Set.singleton name
-  _                -> Set.empty
+patNames = Set.fromList . map fst . patVars

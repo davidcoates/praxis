@@ -19,7 +19,7 @@ import           Control.Applicative (Alternative (..))
 import           Data.Maybe          (fromJust, isJust)
 
 
-newtype Parser a = Parser { runParser :: Parser.Parser (Sourced Token) (Tag (Maybe Source) a) }
+newtype Parser a = Parser (Parser.Parser (Sourced Token) (Tag (Maybe Source) a))
 
 instance Syntax Parser where
   f <$> Parser p = Parser ((construct f <$>) <$> p)

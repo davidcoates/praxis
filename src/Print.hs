@@ -15,7 +15,7 @@ import           Term
 import           Token
 
 
-newtype Printer a = Printer { runPrinter :: a -> Maybe [Token] }
+newtype Printer a = Printer (a -> Maybe [Token])
 
 force :: Printer a -> a -> [Token]
 force (Printer f) x = case f x of

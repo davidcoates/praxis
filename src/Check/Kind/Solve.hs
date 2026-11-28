@@ -64,12 +64,11 @@ reduce disambiguate (a :< constraint) = case constraint of
 
   _ -> return contradiction
 
-  where
-    kindUnis :: forall a. IsTerm a => Annotated Kinded a -> Set Name
-    kindUnis = extract (embedMonoid f) where
-      f (_ :< kind)= case kind of
-        KindUni n -> Set.singleton n
-        _         -> Set.empty
+kindUnis :: forall a. IsTerm a => Annotated Kinded a -> Set Name
+kindUnis = extract (embedMonoid f) where
+  f (_ :< kind) = case kind of
+    KindUni n -> Set.singleton n
+    _         -> Set.empty
 
 
 -- Rewrite helpers
@@ -90,13 +89,6 @@ tryDefault :: IsTerm a => Annotated Kinded a -> KindM (Annotated Kinded a)
 tryDefault term@((src, _) :< _) = do
 
   -- TODO could just be a warning, and default to Type?
-  let freeKinds = deepKindUnis term
+  let freeKinds = kindUnis term
   when (not (null freeKinds)) $ lift $ throwAt src $ "underdetermined kind: " <> pretty (Set.elemAt 0 freeKinds)
   return term
-
-  where
-    deepKindUnis :: forall a. IsTerm a => Annotated Kinded a -> Set Name
-    deepKindUnis = deepExtract (embedMonoid f) where
-      f (_ :< kind) = case kind of
-        KindUni n -> Set.singleton n
-        _         -> Set.empty

@@ -4,9 +4,7 @@
 -- whether a type is an instance given what is currently known.
 module Check.Type.Instance
   ( Truth(..)
-  , truthAnd
   , truthNot
-  , truthOr
   , isRef
   , resolveInstance
   , isInstance
@@ -97,7 +95,7 @@ resolveInstance env assumptions = go Set.empty where
       seen' = Set.insert (cls, ty) seen
       con n args = case Map.lookup n env >>= Map.lookup cls of
         Nothing       -> No
-        Just resolver -> case snd (resolver args) of
+        Just resolver -> case resolver args of
           IsInstance          -> Yes
           IsInstanceOnlyIf cs -> foldl' truthAnd Yes (map holds cs)
       holds c = case view value c of

@@ -25,7 +25,6 @@ module Codegen.IR
   , sizeOf
 
   , printModule
-  , printTy
   ) where
 
 import           Data.Char (isAlphaNum, ord)
@@ -51,7 +50,6 @@ data Val
   | Zero
   | Null
   | StructC [Operand]
-  | ArrC [Operand]
   | Str String
   -- ^ A byte string (of the containing array's length), with no implicit terminator.
   deriving (Eq, Ord)
@@ -188,7 +186,6 @@ printVal = \case
   Zero        -> "zeroinitializer"
   Null        -> "null"
   StructC ops -> "{ " ++ intercalate ", " (map printOperand ops) ++ " }"
-  ArrC ops    -> "[ " ++ intercalate ", " (map printOperand ops) ++ " ]"
   Str s       -> "c\"" ++ concatMap escape s ++ "\""
   where
     escape c

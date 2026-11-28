@@ -195,9 +195,6 @@ join p (_P, q) = Prism f g <$> annotated p <*> optional q <|> printOnly p where
     Just (x, y) -> Just (x, Just y)
     Nothing     -> Nothing
 
-right :: (SyntaxT f s, IsTerm a) => Prism (a s) (Annotated s a, Annotated s a) -> f (a s) -> f (a s)
-right _P p = rightWithSep _P p (pure ())
-
 left :: (SyntaxT f s, IsTerm a) => Prism (a s) (Annotated s a, Annotated s a) -> f (a s) -> f (a s)
 left _P p = leftWithSep _P p (pure ())
 

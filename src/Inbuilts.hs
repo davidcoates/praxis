@@ -86,17 +86,17 @@ capture t = unsourced (TypeIsInstance Capture t)
 initialInstanceEnv :: InstanceEnv
 initialInstanceEnv = Map.fromList
   [ (mkName "Array", Map.fromList
-    [ (Clone, \[t] -> (Native, IsInstanceOnlyIf [clone t]))
-    , (Drop,  \[t] -> (Native, IsInstanceOnlyIf [drop t]))
+    [ (Clone, \[t] -> IsInstanceOnlyIf [clone t])
+    , (Drop,  \[t] -> IsInstanceOnlyIf [drop t])
     ]
     )
   , (mkName "Bool", primitive)
   , (mkName "Char", primitive)
   , (mkName "Fn", Map.fromList
-    [ (Clone,   \_ -> (Native, IsInstance))
-    , (Drop,    \_ -> (Native, IsInstance))
-    , (Copy,    \_ -> (Native, IsInstance))
-    , (Capture, \_ -> (Native, IsInstance))
+    [ (Clone,   \_ -> IsInstance)
+    , (Drop,    \_ -> IsInstance)
+    , (Copy,    \_ -> IsInstance)
+    , (Capture, \_ -> IsInstance)
     ]
     )
   , (mkName "I8",    integralInst)
@@ -105,21 +105,21 @@ initialInstanceEnv = Map.fromList
   , (mkName "I64",   integralInst)
   , (mkName "ISize", integralInst)
   , (mkName "Pair", Map.fromList
-    [ (Clone,   \[a, b] -> (Trivial, IsInstanceOnlyIf [clone a, clone b]))
-    , (Drop,    \[a, b] -> (Trivial, IsInstanceOnlyIf [drop a, drop b]))
-    , (Copy,    \[a, b] -> (Trivial, IsInstanceOnlyIf [copy a, copy b]))
-    , (Capture, \[a, b] -> (Trivial, IsInstanceOnlyIf [capture a, capture b]))
+    [ (Clone,   \[a, b] -> IsInstanceOnlyIf [clone a, clone b])
+    , (Drop,    \[a, b] -> IsInstanceOnlyIf [drop a, drop b])
+    , (Copy,    \[a, b] -> IsInstanceOnlyIf [copy a, copy b])
+    , (Capture, \[a, b] -> IsInstanceOnlyIf [capture a, capture b])
     ]
     )
   , (mkName "Ref", Map.fromList
-    [ (Clone, \_ -> (Trivial, IsInstance))
-    , (Drop,  \_ -> (Trivial, IsInstance))
-    , (Copy,  \_ -> (Trivial, IsInstance))
+    [ (Clone, \_ -> IsInstance)
+    , (Drop,  \_ -> IsInstance)
+    , (Copy,  \_ -> IsInstance)
     ]
     )
   , (mkName "String", Map.fromList
-    [ (Clone, \_ -> (Native, IsInstance))
-    , (Drop,  \_ -> (Native, IsInstance))
+    [ (Clone, \_ -> IsInstance)
+    , (Drop,  \_ -> IsInstance)
     ]
     )
   , (mkName "U8",    integralInst)
@@ -130,13 +130,13 @@ initialInstanceEnv = Map.fromList
   , (mkName "Unit", primitive)
   ] where
     primitive = Map.fromList
-      [ (Clone,   \_ -> (Trivial, IsInstance))
-      , (Drop,    \_ -> (Trivial, IsInstance))
-      , (Copy,    \_ -> (Trivial, IsInstance))
-      , (Capture, \_ -> (Trivial, IsInstance))
+      [ (Clone,   \_ -> IsInstance)
+      , (Drop,    \_ -> IsInstance)
+      , (Copy,    \_ -> IsInstance)
+      , (Capture, \_ -> IsInstance)
       ]
     integralInst = primitive `Map.union` Map.fromList
-      [ (Integral, \_ -> (Native, IsInstance))
+      [ (Integral, \_ -> IsInstance)
       ]
 
 
@@ -173,13 +173,6 @@ inbuilts =
 
 initialInbuiltEnv :: InbuiltEnv
 initialInbuiltEnv = Map.fromList [ (mkName (show inbuilt), (inbuilt, qTy)) | (inbuilt, qTy) <- inbuilts ]
-
-mono :: String -> Annotated Typed Type
-mono s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeConEnv >> Parse.run "<inbuilt>" s) where
-  cast :: forall a. IsTerm a => Annotated Bare a -> Annotated Typed a
-  cast ((src, _) :< term) = case termT :: TermT a of
-    TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
-    _     -> error "cast: unexpected term"
 
 poly :: String -> Annotated Typed QType
 poly s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeConEnv >> Parse.run "<inbuilt>" s) where

@@ -23,9 +23,7 @@ module Codegen.Layout
   , stringLiteral
   , constructData
   , dataLayout
-  , lookupData
   , lookupCon
-  , nestValues
   , heapString
   , forLoop
   , loadField
@@ -212,14 +210,14 @@ copyValue ty v = do
       y <- extract tb v 1 >>= copyValue b
       p <- instr (Struct [ta, tb]) (InsertValue (undef (Struct [ta, tb])) x [0])
       instr (Struct [ta, tb]) (InsertValue p y [1])
-    Data n d | dataMode d == DataUnboxed -> do
-      fn <- copyFunction n d t
+    Data _ d | dataMode d == DataUnboxed -> do
+      fn <- copyFunction d t
       let Op lt _ = v
       instr lt (Call lt (global fn) [v])
     _ -> codegenError ("copy of non-copyable type " ++ typeName t)
 
-copyFunction :: Name -> DataInfo -> Type' -> Builder String
-copyFunction n d t = cached copyFns t ("copy " ++ typeName t) $ \name -> do
+copyFunction :: DataInfo -> Type' -> Builder String
+copyFunction d t = cached copyFns t ("copy " ++ typeName t) $ \name -> do
   lt <- dataLayout d
   defineFunction name lt [lt] $ \[v] -> do
     tag <- extract i32 v 0
@@ -252,8 +250,8 @@ dropValue ty v = do
       let Op (Struct [ta, tb]) _ = v
       extract ta v 0 >>= dropValue a
       extract tb v 1 >>= dropValue b
-    Data n d -> do
-      fn <- dropFunction n d t
+    Data _ d -> do
+      fn <- dropFunction d t
       instr_ (Call Void (global fn) [v])
     ArrayOf a -> do
       fn <- dropArrayFunction a t
@@ -261,8 +259,8 @@ dropValue ty v = do
     StringShape -> runtimeCall_ "praxis_free" [v]
     _ -> return ()
 
-dropFunction :: Name -> DataInfo -> Type' -> Builder String
-dropFunction n d t = cached dropFns t ("drop " ++ typeName t) $ \name -> do
+dropFunction :: DataInfo -> Type' -> Builder String
+dropFunction d t = cached dropFns t ("drop " ++ typeName t) $ \name -> do
   lt <- dataLayout d
   let Struct fields = lt
   case dataMode d of
@@ -367,8 +365,8 @@ showValue ty v = do
       lit ", "
       extract tb v 1 >>= showValue b
       lit ")"
-    Data n d -> do
-      fn <- showDataFunction n d t
+    Data _ d -> do
+      fn <- showDataFunction d t
       instr_ (Call Void (global fn) [v])
     ArrayOf a -> do
       fn <- showArrayFunction a t
@@ -377,8 +375,8 @@ showValue ty v = do
   where
     lit s = cString s >>= \p -> runtimeCall_ "praxis_show_lit" [p]
 
-showDataFunction :: Name -> DataInfo -> Type' -> Builder String
-showDataFunction n d t = cached showFns t ("show " ++ typeName t) $ \name -> do
+showDataFunction :: DataInfo -> Type' -> Builder String
+showDataFunction d t = cached showFns t ("show " ++ typeName t) $ \name -> do
   lt <- dataLayout d
   let Struct fields = lt
   argTy <- case dataMode d of

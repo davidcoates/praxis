@@ -302,9 +302,9 @@ generateDeclType' forwardKind ((src, _) :< ty) = case ty of
         (arg:args) -> unsourced (KindFn (view annotation arg) (mkKind args))
     require $ (src, KindReasonData name args) :< Requirement (unsourced (kind `KindIsEq` mkKind args))
     let
-      deduce :: (Annotated Typed Type -> Annotated Typed TypeConstraint) -> [Annotated Typed Type] -> (InstanceOrigin, Instance)
+      deduce :: (Annotated Typed Type -> Annotated Typed TypeConstraint) -> [Annotated Typed Type] -> Instance
       -- FIXME: remove cast
-      deduce mkConstraint args' = (Trivial, IsInstanceOnlyIf [ mkConstraint (sub (embedSub f) (cast conType)) | (_ :< DataCon _ (Just conType)) <- alts ]) where
+      deduce mkConstraint args' = IsInstanceOnlyIf [ mkConstraint (sub (embedSub f) (cast conType)) | (_ :< DataCon _ (Just conType)) <- alts ] where
         f (_ :< ty) = case ty of
           TypeVar _  n -> n `lookup` specializedVars
           _            -> Nothing

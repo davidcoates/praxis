@@ -5,7 +5,6 @@
 
 module Lower.Monomorphize
   ( run
-  , Monomorphization(..)
   , normalizeSubst
   ) where
 

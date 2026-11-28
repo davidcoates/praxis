@@ -5,7 +5,6 @@ module Praxis
   , PraxisState
 
   , abort
-  , warn
   , warnAt
   , throw
   , throwAt
@@ -37,32 +36,30 @@ module Praxis
   , freshTypeUni
   , freshVar
 
-  , clearTerm
   , ifFlag
   , display
   )
   where
 
-import qualified Check.State                  as Check
+import qualified Check.State               as Check
 import           Common
-import qualified Eval.State                   as Eval
-import qualified Lower.State                  as Lower
-import qualified Parse.State                  as Parse
+import qualified Eval.State                as Eval
+import qualified Lower.State               as Lower
+import qualified Parse.State               as Parse
 import           Print
 import           Stage
 import           Term
 
-import           Control.Applicative          (empty, liftA2)
+import           Control.Applicative       (empty, liftA2)
 import           Control.Concurrent
-import           Control.Lens                 (Lens', makeLenses, traverseOf)
-import           Control.Monad.Trans.Class    (MonadTrans (..))
-import qualified Control.Monad.Trans.State    as State (get, modify, put)
-import           Data.Map.Strict              (Map)
-import qualified Data.Map.Strict              as Map
-import           Data.Maybe                   (fromMaybe)
-import qualified Data.Monoid.Colorful         as Colored
+import           Control.Lens              (Lens', makeLenses, traverseOf)
+import           Control.Monad.Trans.Class (MonadTrans (..))
+import qualified Control.Monad.Trans.State as State (get, modify, put)
+import           Data.Map.Strict           (Map)
+import qualified Data.Map.Strict           as Map
+import           Data.Maybe                (fromMaybe)
+import qualified Data.Monoid.Colorful      as Colored
 import           Introspect
-import qualified System.Console.Terminal.Size as Terminal
 
 
 data Flags = Flags
@@ -141,9 +138,6 @@ warnAt src x = (`ifFlag` debug) $ do
   msg <- format src (Colored.Style Bold (Colored.Fg Yellow ("warning" :: Colored String)))
   displayLn $ msg <> ": " <> pretty x
 
-warn :: Pretty a => a -> Praxis ()
-warn = warnAt Nothing
-
 throwAt :: Pretty a => Maybe Source -> a -> Praxis b
 throwAt src x = do
   msg <- format src (Colored.Style Bold (Colored.Fg Red ("error" :: Colored String)))
@@ -162,13 +156,6 @@ displayLn :: Colored String -> Praxis ()
 displayLn msg = unlessSilent $ do
   t <- liftIO $ Colored.getTerm
   liftIO $ Colored.printColoredS t $ msg <> "\n"
-
-clearTerm :: Praxis ()
-clearTerm = unlessSilent $ liftIO $ do
-  putStrLn ""
-  Terminal.size >>= \case
-    Just (Terminal.Window _ w) -> putStrLn $ replicate w '='
-    Nothing                    -> pure ()
 
 -- | Run a computation, restoring the state if it fails.
 try :: Praxis a -> Praxis (Either String a)
@@ -215,13 +202,13 @@ freshRef = do
 
 freshTypeUni :: Flavor -> Praxis (Annotated Typed Type)
 freshTypeUni f = case f of
-  Plain -> freshTypeUni' freshTypeUniPlains KindType
-  Ref   -> freshTypeUni' freshTypeUniRefs   KindRef
-  Value -> freshTypeUni' freshTypeUniValues KindType
-  View  -> freshTypeUni' freshTypeUniViews  KindView
+  Plain -> freshTypeUni' freshTypeUniPlains
+  Ref   -> freshTypeUni' freshTypeUniRefs
+  Value -> freshTypeUni' freshTypeUniValues
+  View  -> freshTypeUni' freshTypeUniViews
   where
-    freshTypeUni' :: Lens' Fresh [String] -> (Kind Typed) -> Praxis (Annotated Typed Type)
-    freshTypeUni' freshTypeUnis kind = do
+    freshTypeUni' :: Lens' Fresh [String] -> Praxis (Annotated Typed Type)
+    freshTypeUni' freshTypeUnis = do
       (x:xs) <- use (fresh . freshTypeUnis)
       fresh . freshTypeUnis .= xs
       return (unsourced (TypeUni f (mkName x)))

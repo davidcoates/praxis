@@ -7,7 +7,6 @@ module Introspect
   , embedMonoid
   , sub
   , extract
-  , deepExtract
   ) where
 
 import           Common
@@ -104,9 +103,6 @@ sub f x = case f x of
 
 extract :: forall m a s. (Monoid m, IsTerm a, IsStage s) => (forall b. IsTerm b => Annotated s b -> m) -> Annotated s a -> m
 extract f x = f x <> (getConst $ recurse (Const . extract f) x)
-
-deepExtract :: forall m a s. (Monoid m, IsTerm a, IsStage s) => (forall b. IsTerm b => Annotated s b -> m) -> Annotated s a -> m
-deepExtract f x = f x <> (getConst $ recurse (Const . deepExtract f :: TermAction (Const m) s s) x)
 
 embedSub :: forall a s. (IsTerm a, IsStage s) => (Annotated s a -> Maybe (Annotated s a)) -> (forall b. IsTerm b => Annotated s b -> Maybe (Annotated s b))
 embedSub f x = transferM f x where

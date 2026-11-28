@@ -28,7 +28,6 @@ module Check.State
   , varRename
   , globalVars
 
-  , InstanceOrigin(..)
   , Instance(..)
   , InstanceEnv(..)
   , State(..)
@@ -125,12 +124,9 @@ emptyTypeState = TypeState
   , _globalVars = Set.empty
   }
 
-data InstanceOrigin = Native | Trivial
-  deriving Eq
-
 data Instance = IsInstance | IsInstanceOnlyIf [Annotated Typed TypeConstraint]
 
-type InstanceEnv = Map Name (Map TypeInstance ([Annotated Typed Type] -> (InstanceOrigin, Instance))) -- ^ Instance environment
+type InstanceEnv = Map Name (Map TypeInstance ([Annotated Typed Type] -> Instance)) -- ^ Instance environment
 
 data State = State
   { _kindState   :: KindState

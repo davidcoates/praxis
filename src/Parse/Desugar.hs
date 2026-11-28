@@ -142,7 +142,7 @@ desugarExp (a@(src, _) :< exp) = case exp of
 
   Where exp decls -> do
     exp <- desugarExp exp
-    decls <- traverse (desugarDeclTerm False False) decls >>= coalesceDeclTerms
+    decls <- traverse (desugarDeclTerm False) decls >>= coalesceDeclTerms
     return (a :< Where exp decls)
 
   _           -> (a :<) <$> recurseTerm desugar exp
@@ -217,7 +217,7 @@ desugarDecl (a@(src, _) :< decl) = case decl of
       return Nothing
 
   DeclTerm decl -> do
-    decl <- desugarDeclTerm True False decl
+    decl <- desugarDeclTerm False decl
     return $ Just (a :< DeclTerm decl)
 
   DeclType decl -> do
@@ -228,7 +228,7 @@ desugarDecl (a@(src, _) :< decl) = case decl of
 desugarDeclRec :: Annotated Bare DeclRec -> Praxis (Annotated Bare DeclRec)
 desugarDeclRec (a@(src, _) :< decl) = (a :<) <$> case decl of
 
-  DeclRecTerm decl -> DeclRecTerm <$> desugarDeclTerm True True decl
+  DeclRecTerm decl -> DeclRecTerm <$> desugarDeclTerm True decl
 
   DeclRecType decl -> DeclRecType <$> desugarDeclType True decl
 
@@ -239,8 +239,8 @@ expIsFunction (_ :< exp) = case exp of
   _          -> False
 
 
-desugarDeclTerm :: Bool -> Bool -> Annotated Bare DeclTerm -> Praxis (Annotated Bare DeclTerm)
-desugarDeclTerm top recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
+desugarDeclTerm :: Bool -> Annotated Bare DeclTerm -> Praxis (Annotated Bare DeclTerm)
+desugarDeclTerm recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
 
   DeclTermVar _ _ _ -> error "DeclTermVar before desugaring"
 
@@ -362,7 +362,6 @@ registerOp src op (name, fixity) precs = do
     opNodes <- use (parseState . opState . nodes)
     let
       nodeToIndex = Map.fromList [ (op, i) | (i, ops) <- zip [0..] opNodes, op <- ops ]
-      indexToNode = Map.fromList $ zip [0..] opNodes
 
     let
       edges =

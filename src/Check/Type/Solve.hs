@@ -55,13 +55,13 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
   TypeIsEq ty1 ty2 | ty1 == ty2 -> return tautology
 
   TypeIsEq (_ :< TypeUni Value x) ty
-    | x `Set.member` typeUnis ty -> return contradiction
+    | x `Set.member` typeUnis (const True) ty -> return contradiction
     | otherwise                  -> solvedWithSubgoals (x `is` view value ty) [ Subgoal (a :< TypeIsValue ty) ]
 
   TypeIsEq op1 op2@(_ :< TypeUni Value _) -> return $ subgoals [ Subgoal (a :< TypeIsEq op2 op1) ] -- handled by the above case
 
   TypeIsEq (_ :< TypeUni Plain x) ty
-    | x `Set.member` typeUnis ty -> return contradiction
+    | x `Set.member` typeUnis (const True) ty -> return contradiction
     | otherwise                  -> solved (x `is` view value ty)
 
   TypeIsEq op1 op2@(_ :< TypeUni Plain _) -> return $ subgoals [ Subgoal (a :< TypeIsEq op2 op1) ] -- handled by the above case
@@ -113,7 +113,7 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
 
   TypeIsEq op1 op2@(_ :< TypeIdentityOp) -> return $ subgoals [ Subgoal (a :< TypeIsEq op2 op1) ] -- handled by the above case
 
-  TypeIsEq op1 op2 | isTypeOp op1, not (Set.null (typeUnis op1 <> typeUnis op2)) -> do
+  TypeIsEq op1 op2 | isTypeOp op1, not (Set.null (typeUnis (const True) op1 <> typeUnis (const True) op2)) -> do
     let
       (unis1, known1) = Set.partition isUni (expandTypeOps op1)
       (unis2, known2) = Set.partition isUni (expandTypeOps op2)
@@ -172,7 +172,7 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
     _               -> return tautology
 
   TypeIsRefFree ty refLabel
-    | Set.null (typeUnis ty)
+    | Set.null (typeUnis (const True) ty)
       -> if refLabel `Set.member` refLabels ty then return contradiction else return tautology
     | otherwise
       -> return skip
@@ -233,18 +233,12 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
       let Just instances = Map.lookup name l
       case Map.lookup cls instances of
         Just resolver -> case resolver args of
-          (_, IsInstance)          -> return tautology
-          (_, IsInstanceOnlyIf cs) -> do
+          IsInstance          -> return tautology
+          IsInstanceOnlyIf cs -> do
             cs <- traverse normalize cs
             -- The constraint is assumed while its subgoals are reduced, so that recursive data types are handled coinductively.
             return (subgoals [ (a :< constraint) `Implies` c | c <- cs ])
         Nothing -> return contradiction
-
-    typeUnis :: forall a. IsTerm a => Annotated Typed a -> Set Name
-    typeUnis = extract (embedMonoid f) where
-      f (_ :< ty) = case ty of
-        TypeUni _ n -> Set.singleton n
-        _           -> Set.empty
 
     refLabels :: forall a. IsTerm a => Annotated Typed a -> Set Name
     refLabels = extract (embedMonoid f) where
@@ -339,12 +333,18 @@ isAffine ty = do
   return (truthNot (resolveInstance env assumptions' Copy ty))
 
 
+typeUnis :: forall a. IsTerm a => (Flavor -> Bool) -> Annotated Typed a -> Set Name
+typeUnis matchFlavor = extract (embedMonoid f) where
+  f (_ :< ty) = case ty of
+    TypeUni f n -> if matchFlavor f then Set.singleton n else Set.empty
+    _           -> Set.empty
+
 -- Check for undetermined unification variables, default them where possible
 tryDefault :: IsTerm a => Annotated Typed a -> TypeM (Annotated Typed a)
 tryDefault term = do
 
   -- TODO could just be a warning, and default to ()?
-  let freeTys = deepTypeUnis (\f -> f == Plain || f == Value) term
+  let freeTys = typeUnis (\f -> f == Plain || f == Value) term
   when (not (null freeTys)) $ let name = Set.elemAt 0 freeTys in
     lift $ throwAt (sourceOf name) $ "underdetermined type " <> pretty name
 
@@ -358,8 +358,8 @@ tryDefault term = do
       lift $ warnAt (sourceOf name) $ "underdetermined view " <> pretty name <> ", defaulting to " <> pretty (unsourced TypeIdentityOp :: Annotated Typed Type)
       return (name, TypeIdentityOp)
 
-  defaultViews <- traverse defaultView (Set.toList (deepTypeUnis (== View) term))
-  defaultRefs <- traverse defaultRef (Set.toList (deepTypeUnis (== Ref) term))
+  defaultViews <- traverse defaultView (Set.toList (typeUnis (== View) term))
+  defaultRefs <- traverse defaultRef (Set.toList (typeUnis (== Ref) term))
 
   let defaultTypeOps = defaultViews ++ defaultRefs
 
@@ -371,7 +371,7 @@ tryDefault term = do
 
   where
     sourceOf :: Name -> Maybe Source
-    sourceOf name = join $ listToMaybe [ src | (src, ty) <- typed, name `Set.member` deepTypeUnis (const True) ty ]
+    sourceOf name = join $ listToMaybe [ src | (src, ty) <- typed, name `Set.member` typeUnis (const True) ty ]
 
     typed :: [(Maybe Source, Annotated Typed Type)]
     typed = extract (\x -> embedMonoid expType x <> embedMonoid patType x) term where
@@ -379,12 +379,6 @@ tryDefault term = do
       expType ((src, ty) :< _) = [(src, ty)]
       patType :: Annotated Typed Pat -> [(Maybe Source, Annotated Typed Type)]
       patType ((src, ty) :< _) = [(src, ty)]
-
-    deepTypeUnis :: forall a. IsTerm a => (Flavor -> Bool) -> Annotated Typed a -> Set Name
-    deepTypeUnis matchFlavor = deepExtract (embedMonoid f) where
-      f (_ :< ty) = case ty of
-        TypeUni f n -> if matchFlavor f then Set.singleton n else Set.empty
-        _           -> Set.empty
 
 
 -- When we encounter a polymorphic function with constraints, we should add the constraints to the assumption set when type checking the body.
@@ -434,5 +428,5 @@ assumeFromQType boundVars constraints = mapM_ assumeConstraint constraints where
       conditions name args = do
         env <- lift $ use (checkState . instanceEnv)
         return $ case Map.lookup name env >>= Map.lookup cls of
-          Just resolver | (_, IsInstanceOnlyIf cs) <- resolver args -> cs
-          _                                                         -> []
+          Just resolver | IsInstanceOnlyIf cs <- resolver args -> cs
+          _                                                    -> []

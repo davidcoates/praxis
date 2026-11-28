@@ -113,6 +113,8 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
 
   TypeIsEq op1 op2@(_ :< TypeIdentityOp) -> return $ subgoals [ Subgoal (a :< TypeIsEq op2 op1) ] -- handled by the above case
 
+  TypeIsEq op1 op2 | isTypeOp op1, not (Set.null (typeUnis op1 <> typeUnis op2)) -> return skip
+
   TypeIsEqIfAffine op1 op2 ty -> do
     affine <- isAffine ty
     case affine of

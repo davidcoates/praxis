@@ -53,8 +53,10 @@ type family Constraint (s :: Stage) where
   Constraint Kinded = KindConstraint
 
 data Constraints (s :: Stage) = Constraints
-  { _requirements :: Set (Annotated s (Requirement (Constraint s)))
+  { _requirements :: Set (Set (Annotated s (Constraint s)), Annotated s (Requirement (Constraint s)))
+  -- ^ Each requirement, with the assumptions in scope where it arose.
   , _assumptions  :: Set (Annotated s (Constraint s))
+  -- ^ The assumptions in scope.
   }
 
 makeLenses ''Constraints

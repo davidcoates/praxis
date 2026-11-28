@@ -26,7 +26,7 @@ run term = do
   term <- generate term
   lift $ display "annotated term" term `ifFlag` debug
   requirements' <- use (kindSolveLocal . requirements)
-  lift $ display "requirements" (separate "\n" (nub . sort $ Set.toList requirements')) `ifFlag` debug
+  lift $ display "requirements" (separate "\n" (nub . sort $ map snd (Set.toList requirements'))) `ifFlag` debug
   return term
 
 generate :: IsTerm a => Annotated Bare a -> KindM (Annotated Kinded a)
@@ -92,7 +92,7 @@ scope :: KindM a -> KindM a
 scope = save typeVarRenameLocal
 
 require :: Annotated Kinded (Requirement KindConstraint) -> KindM ()
-require requirement = kindSolveLocal . requirements %= Set.insert requirement
+require requirement = kindSolveLocal . requirements %= Set.insert (Set.empty, requirement)
 
 generateType :: Annotated Bare Type -> KindM (Annotated Kinded Type)
 generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> case ty of

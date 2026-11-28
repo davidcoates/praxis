@@ -1,7 +1,7 @@
 {-# LANGUAGE ImpredicativeTypes #-}
 
 module Check.Type.Solve
-  ( assumeFromQType
+  ( assuming
   , run
   , normalize
   ) where
@@ -17,7 +17,7 @@ import           Praxis
 import           Stage
 import           Term
 
-import           Control.Monad       (foldM, join)
+import           Control.Monad       (foldM, join, (>=>))
 import qualified Data.Map.Strict     as Map
 import           Data.Maybe          (listToMaybe)
 import           Data.Set            (Set)
@@ -33,12 +33,16 @@ run term = do
   -- TODO pretty ugly to do this here
   liftUpdate (checkState . typeState . varEnv) (traverse (second normalize))
   liftUpdate (checkState . typeState . conEnv) (traverse normalize)
-  modifyM (typeSolveLocal . requirements) normalizeSet
-  modifyM (typeSolveLocal . assumptions)  normalizeSet
+  modifyM (typeSolveLocal . requirements) (fmap Set.fromList . traverse normalizeRequirement . Set.toList)
   term <- normalize term
   term <- solve typeSolveLocal reduce term
   term <- tryDefault term
   return term
+  where
+    normalizeRequirement (assumptions', requirement) = do
+      assumptions' <- normalizeSet assumptions'
+      requirement <- saveOver (typeSolveLocal . assumptions) (const assumptions') (normalize requirement)
+      return (assumptions', requirement)
 
 assertNormalized :: (IsTerm a, Eq (a Typed))  => Annotated Typed a -> TypeM ()
 assertNormalized term = do
@@ -316,6 +320,24 @@ normalize (a :< x) = case typeof x of
 
     _ -> continue
 
+  QTypeT -> case x of
+
+    Poly vs cs ty -> do
+      cs <- traverse normalize cs
+      ty <- assuming cs (normalize ty)
+      return (a :< Poly vs cs ty)
+
+    _ -> continue
+
+  DeclTermT -> case x of
+
+    DeclTermVar name (Just sig@(_ :< Poly _ _ _)) exp -> do
+      sig@(_ :< Poly _ cs _) <- normalize sig
+      exp <- assuming cs (normalize exp)
+      return (a :< DeclTermVar name (Just sig) exp)
+
+    _ -> continue
+
   _ -> continue
 
   where
@@ -378,25 +400,13 @@ tryDefault term = do
       patType ((src, ty) :< _) = [(src, ty)]
 
 
--- When we encounter a polymorphic function with constraints, we should add the constraints to the assumption set when type checking the body.
--- However, since the solver acts globally, the best we can do is add the constraints to the global assumption set.
--- We need to be extra careful about the constraints introduced (to avoid unsatisfiable constraints which cause bad global deductions),
--- in particular we require all of the constraints to only include the bound type variables at their leaves.
---
--- We also "expand" the assumptions, e.g. if there is an instance C t => D t, the the assumption D t should also include C t.
-
-assumeFromQType :: [Annotated Typed TypePat] -> [Annotated Typed TypeConstraint] -> TypeM ()
-assumeFromQType boundVars constraints = mapM_ assumeConstraint constraints where
-
-  assumeConstraint :: Annotated Typed TypeConstraint -> TypeM ()
-  assumeConstraint constraint@((src, _) :< _) = do
-    constraint <- normalize constraint
-    let TypeIsInstance cls ty = view value constraint
-    env <- lift $ use (checkState . instanceEnv)
-    when (resolveInstance env Set.empty cls ty == Yes) $
-      lift $ throwAt src ("redundant constraint: " <> written constraint)
-    constraints <- expandConstraint Set.empty constraint
-    typeSolveLocal . assumptions %= Set.union constraints
+-- | Runs with the constraints, and those they imply, added to the assumptions in scope: under an instance C t => D t,
+-- the constraint D t also gives C t.
+assuming :: [Annotated Typed TypeConstraint] -> TypeM a -> TypeM a
+assuming constraints body = do
+  implied <- Set.unions <$> traverse (normalize >=> expandConstraint Set.empty) constraints
+  saveOver (typeSolveLocal . assumptions) (Set.union implied) body
+  where
 
   -- | The constraint and those it implies, reading the instance rules backwards. A view variable distributes over the
   -- implied constraints, since it is either a reference (an instance outright) or the identity.

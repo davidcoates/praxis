@@ -3,23 +3,24 @@ module Check.Type.Generate
   ) where
 
 import           Check.State
-import           Check.Type.Solve (assumeFromQType)
+import           Check.Type.Instance (isInstance)
+import           Check.Type.Solve    (assuming)
 import           Check.Type.State
 import           Common
-import           Inbuilts         (capture, copy, drop, integral)
+import           Inbuilts            (capture, copy, drop, integral)
 
 import           Introspect
 import           Praxis
-import           Print            ()
+import           Print               ()
 import           Stage
 import           Term
 
-import           Data.Graph       (SCC (..), stronglyConnComp)
-import           Data.List        (nub, sort)
-import qualified Data.Map.Strict  as Map
-import           Data.Maybe       (isJust)
-import qualified Data.Set         as Set
-import           Prelude          hiding (drop, log)
+import           Data.Graph          (SCC (..), stronglyConnComp)
+import           Data.List           (nub, sort)
+import qualified Data.Map.Strict     as Map
+import           Data.Maybe          (isJust)
+import qualified Data.Set            as Set
+import           Prelude             hiding (drop, log)
 
 
 run :: IsTerm a => Annotated Kinded a -> TypeM (Annotated Typed a)
@@ -28,7 +29,7 @@ run term = do
   lift $ display "annotated term" term `ifFlag` debug
   requirements' <- use (typeSolveLocal . requirements)
   lift $ (`ifFlag` debug) $ do
-    display "requirements" (separate "\n" (nub . sort $ Set.toList requirements'))
+    display "requirements" (separate "\n" [ separate ", " (Set.toList assumptions') <> " --> " <> pretty requirement | (assumptions', requirement) <- nub (sort (Set.toList requirements')) ])
   return term
 
 generate :: IsTerm a => Annotated Kinded a -> TypeM (Annotated Typed a)
@@ -133,7 +134,9 @@ scope src block = do
   return x
 
 require :: Annotated Typed (Requirement TypeConstraint) -> TypeM ()
-require requirement = typeSolveLocal . requirements %= Set.insert requirement
+require requirement = do
+  assumptions' <- use (typeSolveLocal . assumptions)
+  typeSolveLocal . requirements %= Set.insert (assumptions', requirement)
 
 requires :: [Annotated Typed (Requirement TypeConstraint)] -> TypeM ()
 requires = mapM_ require
@@ -302,10 +305,14 @@ generateDeclTerm' forwardTy (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl 
               rename <- introVar src name sig'
               return $ DeclTermVar rename sig exp
 
-        Just sig'@(_ :< Poly vs cs ty) -> do
-          assumeFromQType vs cs -- constraints in the signature are added as assumptions
-          exp <- generateExp exp
-          require $ (src, TypeReasonFunctionCongruence name sig) :< Requirement (unsourced (TypeIsEq ty (view annotation exp)))
+        Just sig'@(_ :< Poly _ cs ty) -> do
+          env <- lift $ use (checkState . instanceEnv)
+          sequence_ [ lift $ throwAt src ("redundant constraint: " <> written constraint)
+                    | constraint@((src, _) :< TypeIsInstance cls t) <- cs, isInstance env cls t ]
+          exp <- assuming cs $ do
+            exp <- generateExp exp
+            require $ (src, TypeReasonFunctionCongruence name sig) :< Requirement (unsourced (TypeIsEq ty (view annotation exp)))
+            return exp
           case forwardTy of
             Just _  -> do
               -- forwardTy is sig, so a FnCongruence constraint is redundant (covered by the above FnSignature constraint)

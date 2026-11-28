@@ -1,4 +1,5 @@
--- | Structural instance resolution, shared by the type solver (via 'isAffine') and later stages (via 'isInstance').
+-- | Structural instance resolution, shared by type generation (via 'isInstance'), the type solver (via 'isAffine') and
+-- later stages (via 'isInstance').
 --
 -- The solver additionally reduces instance constraints in to subgoals (to drive unification); this module only answers
 -- whether a type is an instance given what is currently known.

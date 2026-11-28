@@ -100,7 +100,7 @@ solve :: forall s c a m st.
 
 solve state reduce term = do
   requirements' <- Set.toList <$> use (state . requirements)
-  let goals = [ Goal [(src, reason)] (Branch constraint []) | ((src, reason) :< Requirement constraint) <- requirements' ]
+  let goals = [ Goal [(src, reason)] (foldr Assume (Branch constraint []) (Set.toList assumptions')) | (assumptions', (src, reason) :< Requirement constraint) <- requirements' ]
   solve' False (term, goals, [])
   where
     solve' :: Bool -> (Annotated s a, [Goal s], [([Annotated s c], Crumbs s)]) -> m (Annotated s a)
@@ -129,14 +129,20 @@ solve state reduce term = do
                 f x = Any (isJust (resolve x))
 
               rewriteGoal :: Goal s -> m (Goal s)
-              rewriteGoal (Goal crumbs1 tree@(Branch constraint _)) =
-                if affectedByRewrite constraint
+              rewriteGoal (Goal crumbs1 tree) =
+                if any affectedByRewrite tree
                   then do
-                    tree <- traverse (recurse rewrite) tree
+                    tree <- rewriteTree tree
                     let crumbs = crumbs1 ++ [ crumb | crumb <- crumbs2, not (crumb `elem` crumbs1) ]
                     return $ Goal crumbs tree
                   else return (Goal crumbs1 tree)
-              rewriteGoal (Goal _ (Assume _ _)) = error "solve: assumption at the root of a goal"
+
+              rewriteTree :: Tree s -> m (Tree s)
+              rewriteTree = \case
+                Branch constraint trees -> Branch <$> recurse rewrite constraint <*> traverse rewriteTree trees
+                Assume constraint tree  -> do
+                  constraint <- recurse rewrite constraint
+                  Assume constraint <$> saveOver (state . assumptions) (Set.insert constraint) (rewriteTree tree)
 
               rewriteFailure :: ([Annotated s c], Crumbs s) -> m ([Annotated s c], Crumbs s)
               rewriteFailure (trace, crumbs) = (, crumbs) <$> traverse (recurse rewrite) trace
@@ -216,8 +222,9 @@ reduceTree :: forall s c m st.
 -- This means the assumption state needs to be reverted before exiting, to avoid the local assumption *or any consequents* from escaping the local context.
 reduceTree state reduce tree = case tree of
 
-  Assume constraint tree ->
-    saveOver (state . assumptions) (Set.insert constraint) $ reduceTree state reduce tree
+  Assume constraint tree -> do
+    (tree, r) <- saveOver (state . assumptions) (Set.insert constraint) $ reduceTree state reduce tree
+    return (Assume constraint <$> tree, r)
 
   Branch constraint subtrees -> do
     assumptions' <- use (state . assumptions)

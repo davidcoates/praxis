@@ -58,6 +58,40 @@ type check error at <program>:2:19: redundant constraint: &r a : Copy
 |]
 
 
+  describe "false constraint" $ do
+
+    describe "is not assumed outside its function" $ do
+
+      let program = [r|
+f : forall a | Array I32 : Copy. a -> a
+f x = x
+
+g : Array I32 -> (Array I32, Array I32)
+g x = (x, x)
+|]
+
+      it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+type check error: unable to satisfy: Array I32 : Copy
+  | primary cause: variable x used more than once at <program>:6:11
+  | secondary cause: function g with signature Array I32 -> (Array I32, Array I32) at <program>:5:1
+|]
+
+
+  describe "smuggled constraint" $ do
+
+    let program = [r|
+f : forall a. a -> ((a, a), ())
+f x = g (x, ()) where
+  g : forall b | a : Copy. (a, b) -> ((a, a), b)
+  g (x, y) = ((x, x), y)
+|]
+
+    it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+type check error: unable to satisfy: a : Copy
+  | primary cause: specialization of g at <program>:3:7
+|]
+
+
   describe "reference views" $ do
 
     describe "can be copied" $ do

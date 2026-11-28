@@ -31,16 +31,16 @@ instance Syntax Parser where
   expected = Parser . Parser.expected
   direction _ = Syntax.DirectionParse
 
-instance SyntaxT Parser Initial where
+instance SyntaxT Parser Bare where
   annotated (Parser p) = Parser ((\(s :< x) -> s :< ((s, ()) :< x)) <$> p)
   blank _ _ = Syntax.pure ()
 
 run :: Pretty a => Parser a -> [Sourced Token] -> Praxis a
 run (Parser p) ts = case Parser.run (view value <$> p) ts of
-  (Left e, []) -> throw Parse $ "expected " <> pretty e <> " but found EOF"
-  (Left e, (s :< t):_) -> throwAt Parse (Just s) $ "expected " <> pretty e <> " but found '" <> pretty t <> "'"
-  (Right x, ((s :< t):_)) -> throwAt Parse (Just s) $ "unexpected " <> pretty t
+  (Left e, []) -> throw $ "expected " <> pretty e <> " but found EOF"
+  (Left e, (s :< t):_) -> throwAt (Just s) $ "expected " <> pretty e <> " but found '" <> pretty t <> "'"
+  (Right x, ((s :< t):_)) -> throwAt (Just s) $ "unexpected " <> pretty t
   (Right x, []) -> return x
 
-parse :: forall a. (IsTerm a, Pretty (Annotated Initial a)) => [Sourced Token] -> Praxis (Annotated Initial a)
+parse :: forall a. (IsTerm a, Pretty (Annotated Bare a)) => [Sourced Token] -> Praxis (Annotated Bare a)
 parse = run (Syntax.annotated (syntax (termT :: TermT a)))

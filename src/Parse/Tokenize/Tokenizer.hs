@@ -43,10 +43,10 @@ run :: Pretty a => (Maybe a -> Tokenizer (Maybe a)) -> String -> String -> Praxi
 run tokenizer name cs = all Nothing (sourced name cs) where
   all _ [] = pure []
   all prev cs = case Parser.run (runTokenizer (tokenizer prev)) cs of
-    (Left e, []) -> throw Parse $ "expected " <> pretty e <> " but found EOF"
-    (Left e, (s :< t):_) -> throwAt Parse (Just s) $ "expected " <> pretty e <> " but found '" <> pretty t <> "'"
+    (Left e, []) -> throw $ "expected " <> pretty e <> " but found EOF"
+    (Left e, (s :< t):_) -> throwAt (Just s) $ "expected " <> pretty e <> " but found '" <> pretty t <> "'"
     (Right (Just s :< Just x), cs) -> ((:) <$> pure (s :< x) <*> all (Just x) cs)
-    (Right (Nothing :< Just x), _) -> throw Parse ("token consumed no input: " <> pretty x)
+    (Right (Nothing :< Just x), _) -> throw ("token consumed no input: " <> pretty x)
     (Right _, cs) -> all Nothing cs
 
 sourced :: String -> String -> [Sourced Char]

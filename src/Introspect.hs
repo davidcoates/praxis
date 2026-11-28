@@ -157,11 +157,9 @@ instance IsTerm Bind where
 instance IsTerm DataCon where
   termT = DataConT
   recurseAnnotation s _ f = case s of
-    InitialT   -> trivial
-    ParseT     -> trivial
-    KindCheckT -> trivial
-    TypeCheckT -> f
-    LowerT     -> f
+    BareT   -> trivial
+    KindedT -> trivial
+    TypedT  -> f
   recurseTerm f = \case
     DataCon n t -> DataCon n <$> traverse f t
 
@@ -193,11 +191,9 @@ instance IsTerm DeclTerm where
 instance IsTerm DeclType where
   termT = DeclTypeT
   recurseAnnotation s _ f = case s of
-    InitialT   -> trivial
-    ParseT     -> trivial
-    KindCheckT -> f
-    TypeCheckT -> trivial
-    LowerT     -> trivial
+    BareT   -> trivial
+    KindedT -> f
+    TypedT  -> trivial
   recurseTerm f = \case
     DeclTypeData m n t as      -> DeclTypeData m n <$> traverse f t <*> traverse f as
     DeclTypeDataSugar m n t as -> DeclTypeDataSugar m n <$> traverse f t <*> traverse f as
@@ -212,11 +208,9 @@ pairs f = traverse (pair f)
 instance IsTerm Exp where
   termT = ExpT
   recurseAnnotation s _ f = case s of
-    InitialT   -> trivial
-    ParseT     -> trivial
-    KindCheckT -> trivial
-    TypeCheckT -> f
-    LowerT     -> f
+    BareT   -> trivial
+    KindedT -> trivial
+    TypedT  -> f
   recurseTerm f = \case
     Apply a b       -> Apply <$> f a <*> f b
     Case a as       -> Case <$> f a <*> pairs f as
@@ -246,11 +240,9 @@ instance IsTerm Exp where
 instance IsTerm Pat where
   termT = PatT
   recurseAnnotation s _ f = case s of
-    InitialT   -> trivial
-    ParseT     -> trivial
-    KindCheckT -> trivial
-    TypeCheckT -> f
-    LowerT     -> f
+    BareT   -> trivial
+    KindedT -> trivial
+    TypedT  -> f
   recurseTerm f = \case
     PatAt n a   -> PatAt n <$> f a
     PatData n p -> PatData n <$> traverse f p
@@ -306,11 +298,9 @@ instance IsTerm TypeConstraint where
 instance IsTerm Type where
   termT = TypeT
   recurseAnnotation s _ f = case s of
-    InitialT   -> trivial
-    ParseT     -> trivial
-    KindCheckT -> f
-    TypeCheckT -> trivial
-    LowerT     -> trivial
+    BareT   -> trivial
+    KindedT -> f
+    TypedT  -> trivial
   recurseTerm f = \case
     TypeApply a b   -> TypeApply <$> f a <*> f b
     TypeApplyOp a b -> TypeApplyOp <$> f a <*> f b
@@ -327,11 +317,9 @@ instance IsTerm Type where
 instance IsTerm TypePat where
   termT = TypePatT
   recurseAnnotation s _ f = case s of
-    InitialT   -> trivial
-    ParseT     -> trivial
-    KindCheckT -> f
-    TypeCheckT -> trivial
-    LowerT     -> trivial
+    BareT   -> trivial
+    KindedT -> f
+    TypedT  -> trivial
   recurseTerm _ = \case
     TypePatVar f n -> pure (TypePatVar f n)
 

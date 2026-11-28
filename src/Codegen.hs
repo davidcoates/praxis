@@ -1,6 +1,6 @@
 -- | LLVM code generation: translates a lowered program to an LLVM module, and drives clang to build an executable.
 --
--- The translation is local, relying on the guarantees of the 'Lower' stage: there is no polymorphism, every function
+-- The translation is local, relying on the guarantees of lowering: there is no polymorphism, every function
 -- is top level, every variable is consumed exactly once on every path, and globals are read only.
 module Codegen
   ( run
@@ -35,18 +35,20 @@ import           System.Process      (readProcessWithExitCode)
 type Env = Map Name Operand
 
 -- | Generate the LLVM module for a program.
-run :: Annotated Lower Program -> Praxis Module
+run :: Annotated Typed Program -> Praxis Module
 run program = do
+  context .= "codegen"
   env <- use (checkState . instanceEnv)
   entry <- use mainName
   m <- runBuilder (genProgram entry program) (set isCopy (isInstance env Copy) emptyState)
-  display Codegen "module" (printModule m) `ifFlag` debug
+  display "module" (printModule m) `ifFlag` debug
   return m
 
 -- | Write the module and the runtime next to the output, then build the executable with clang (unless only the IR
 -- is wanted).
 compile :: Module -> FilePath -> Bool -> Praxis ()
 compile m out emitOnly = do
+  context .= "codegen"
   let ll = out ++ ".ll"
       c  = out ++ ".runtime.c"
   liftIOUnsafe $ do
@@ -56,12 +58,12 @@ compile m out emitOnly = do
     (code, _, err) <- liftIOUnsafe $ readProcessWithExitCode "clang" ["-O2", "-Wno-override-module", ll, c, "-o", out] ""
     case code of
       ExitSuccess   -> return ()
-      ExitFailure _ -> throw Codegen ("clang failed:\n" ++ err)
+      ExitFailure _ -> throw ("clang failed:\n" ++ err)
 
 
 -- * Declarations
 
-genProgram :: Maybe Name -> Annotated Lower Program -> Builder ()
+genProgram :: Maybe Name -> Annotated Typed Program -> Builder ()
 genProgram entry (_ :< Program decls) = do
   let terms = concatMap declTerms decls
   mapM_ collectType decls
@@ -84,13 +86,13 @@ genProgram entry (_ :< Program decls) = do
         _ <- callKnown k unitConst
         terminate RetVoid
 
-declTerms :: Annotated Lower Decl -> [Annotated Lower DeclTerm]
+declTerms :: Annotated Typed Decl -> [Annotated Typed DeclTerm]
 declTerms (_ :< decl) = case decl of
   DeclTerm dt -> [dt]
   DeclRec ds  -> mapMaybe (\(_ :< d) -> case d of { DeclRecTerm dt -> Just dt; _ -> Nothing }) ds
   _           -> []
 
-collectType :: Annotated Lower Decl -> Builder ()
+collectType :: Annotated Typed Decl -> Builder ()
 collectType (_ :< decl) = case decl of
   DeclType dt -> collect dt
   DeclRec ds  -> forM_ ds $ \(_ :< d) -> case d of { DeclRecType dt -> collect dt; _ -> return () }
@@ -109,7 +111,7 @@ collectType (_ :< decl) = case decl of
       _                        -> error "codegen: unexpected constructor type"
 
 -- | A top-level declaration is a known function if its body is a function, and a global value otherwise.
-collectTerm :: Annotated Lower DeclTerm -> Builder ()
+collectTerm :: Annotated Typed DeclTerm -> Builder ()
 collectTerm (_ :< DeclTermVar name _ body@((_, ty) :< exp)) = case exp of
   Lambda _ _ | (_ :< TypeFn arg ret) <- ty -> knownFns %= Map.insert name (Known (symbolOf name) arg ret)
   Cases _    | (_ :< TypeFn arg ret) <- ty -> knownFns %= Map.insert name (Known (symbolOf name) arg ret)
@@ -119,7 +121,7 @@ collectTerm (_ :< DeclTermVar name _ body@((_, ty) :< exp)) = case exp of
     globalVals %= Map.insert name (symbolOf name, ty)
 collectTerm _ = return ()
 
-genTerm :: Annotated Lower DeclTerm -> Builder ()
+genTerm :: Annotated Typed DeclTerm -> Builder ()
 genTerm (_ :< DeclTermVar name _ ((_, ty) :< exp)) = do
   fns <- use knownFns
   case (Map.lookup name fns, exp) of
@@ -150,7 +152,7 @@ callKnown k arg = do
 
 -- * Expressions
 
-genExp :: Env -> Annotated Lower Exp -> Builder Operand
+genExp :: Env -> Annotated Typed Exp -> Builder Operand
 genExp env ((_, ty) :< exp) = case exp of
 
   Var x -> case Map.lookup x env of
@@ -270,7 +272,7 @@ pair x@(Op tx _) y@(Op ty _) = do
   p <- instr t (InsertValue (undef t) x [0])
   instr t (InsertValue p y [1])
 
-genApply :: Env -> Type' -> Annotated Lower Exp -> Annotated Lower Exp -> Builder Operand
+genApply :: Env -> Type' -> Annotated Typed Exp -> Annotated Typed Exp -> Builder Operand
 genApply env ty f@((_, fTy) :< fExp) arg = case fExp of
 
   Var g | not (Map.member g env) -> do
@@ -315,7 +317,7 @@ conFunction c = do
 -- * Pattern matching
 
 -- | Generate the alternatives of a case, returning the result.
-genAlts :: Env -> Type' -> Operand -> [(Annotated Lower Pat, Annotated Lower Exp)] -> Builder Operand
+genAlts :: Env -> Type' -> Operand -> [(Annotated Typed Pat, Annotated Typed Exp)] -> Builder Operand
 genAlts env ty scrut alts = do
   joinL <- freshLabel "join"
   let go [] = abort "no matching pattern" >> return []
@@ -334,7 +336,7 @@ genAlts env ty scrut alts = do
   instr rt (Phi rt incoming)
 
 -- | Bind a pattern which is expected to match (aborting if it does not).
-bindIrrefutable :: Env -> Operand -> Annotated Lower Pat -> Builder Env
+bindIrrefutable :: Env -> Operand -> Annotated Typed Pat -> Builder Env
 bindIrrefutable env v pat = do
   failL <- freshLabel "fail"
   (binds, frees) <- matchPat v pat False failL
@@ -347,7 +349,7 @@ bindIrrefutable env v pat = do
     newBlock contL
   return (binds <> env)
 
-refutable :: Annotated Lower Pat -> Bool
+refutable :: Annotated Typed Pat -> Bool
 refutable (_ :< pat) = case pat of
   PatAt _ p   -> refutable p
   PatData _ _ -> True
@@ -360,7 +362,7 @@ refutable (_ :< pat) = case pat of
 --
 -- A value matched through a reference is borrowed: its parts are not moved out, so any part bound at a non-reference
 -- (hence Copy) type is copied.
-matchPat :: Operand -> Annotated Lower Pat -> Bool -> String -> Builder (Env, [Operand])
+matchPat :: Operand -> Annotated Typed Pat -> Bool -> String -> Builder (Env, [Operand])
 matchPat v ((_, ty) :< pat) borrowed failL = case pat of
 
   PatVar x -> do

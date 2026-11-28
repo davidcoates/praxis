@@ -34,9 +34,9 @@ data Fixity
   | Closed
   deriving (Eq, Ord)
 
-type OpDefinitions = Map (Annotated Parse Op) (Name, Fixity)
+type OpDefinitions = Map (Annotated Bare Op) (Name, Fixity)
 
-type OpNodes = [[Annotated Parse Op]]
+type OpNodes = [[Annotated Bare Op]]
 
 data OpState = OpState
   { _definitions :: OpDefinitions
@@ -55,7 +55,7 @@ emptyOpState = OpState
 
 data State = State
   { _opState      :: OpState
-  , _typeSynonyms :: Map Name (Annotated Parse Type)
+  , _typeSynonyms :: Map Name (Annotated Bare Type)
   }
 
 makeLenses ''State

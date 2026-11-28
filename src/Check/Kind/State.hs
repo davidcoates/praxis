@@ -20,7 +20,7 @@ import qualified Data.Map.Strict     as Map
 
 
 data KindLocal = KindLocal
-  { _kindSolveLocal     :: Constraints KindCheck
+  { _kindSolveLocal     :: Constraints Kinded
   , _typeVarEnvLocal    :: TypeVarEnv
   , _typeVarRenameLocal :: Map Name Name
   }

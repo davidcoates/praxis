@@ -11,5 +11,5 @@ import           Stage
 import           Term
 
 
-run :: IsTerm a => Annotated Parse a -> Praxis (Annotated TypeCheck a)
+run :: IsTerm a => Annotated Bare a -> Praxis (Annotated Typed a)
 run term = Kind.run term >>= Type.run

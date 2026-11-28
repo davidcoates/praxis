@@ -17,19 +17,21 @@ import           Term
 
 
 type family Lowering a where
-  Lowering Program = Annotated Lower Program
-  Lowering Exp     = (Annotated Lower Program, Annotated Lower Exp)
+  Lowering Program = Annotated Typed Program
+  Lowering Exp     = (Annotated Typed Program, Annotated Typed Exp)
 
-run :: IsTerm a => Annotated TypeCheck a -> Praxis (Lowering a)
-run term = case typeof (view value term) of
-  ProgramT -> do
-    prog <- Monomorphize.run term
-    prog <- Lift.run prog
-    Linearize.run prog
-  ExpT -> do
-    (prog, exp) <- Monomorphize.run term
-    prog        <- Lift.run prog
-    (prog, exp) <- Lift.runExp prog exp
-    prog        <- Linearize.run prog
-    exp         <- Linearize.runExp exp
-    return (prog, exp)
+run :: IsTerm a => Annotated Typed a -> Praxis (Lowering a)
+run term = do
+  context .= "lower"
+  case typeof (view value term) of
+    ProgramT -> do
+      prog <- Monomorphize.run term
+      prog <- Lift.run prog
+      Linearize.run prog
+    ExpT -> do
+      (prog, exp) <- Monomorphize.run term
+      prog        <- Lift.run prog
+      (prog, exp) <- Lift.runExp prog exp
+      prog        <- Linearize.run prog
+      exp         <- Linearize.runExp exp
+      return (prog, exp)

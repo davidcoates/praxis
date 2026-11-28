@@ -59,18 +59,19 @@ parseCompile args = return (delete "--emit-llvm" (delete "-c" args), "-c" `elem`
 parseOutput :: [String] -> Praxis ([String], Maybe FilePath)
 parseOutput args = case break (== "-o") args of
   (before, "-o" : out : after) -> return (before ++ after, Just out)
-  (_, ["-o"])                  -> throw Initial ("missing argument to -o" :: String)
+  (_, ["-o"])                  -> throw ("missing argument to -o" :: String)
   _                            -> return (args, Nothing)
 
 parseOpts :: [String] -> Praxis Mode
 parseOpts args = do
+  context .= "initial"
   args <- parseHelp args
   args <- parseDebug args
   (args, interactive) <- parseInteractive args
   (args, compile, emitLLVM) <- parseCompile args
   (args, output) <- parseOutput args
   (args, file) <- parseFilename args
-  when (not (null args)) $ throw Initial (pretty "unknown option: " <> pretty (unwords args))
+  when (not (null args)) $ throw (pretty "unknown option: " <> pretty (unwords args))
   if interactive
     then return (Interactive file)
     else case file of
@@ -81,7 +82,7 @@ parseOpts args = do
                   Nothing  -> if hasExtension file then dropExtension file else file ++ ".out"
             return (Compile file out emitLLVM)
         | otherwise -> return (Interpret file)
-      Nothing -> throw Initial (pretty "missing file")
+      Nothing -> throw (pretty "missing file")
 
 parse :: [String] -> Praxis ()
 parse xs = do

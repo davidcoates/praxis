@@ -51,8 +51,8 @@ import qualified Data.Set        as Set
 
 
 type family Constraint (s :: Stage) where
-  Constraint TypeCheck = TypeConstraint
-  Constraint KindCheck = KindConstraint
+  Constraint Typed = TypeConstraint
+  Constraint Kinded = KindConstraint
 
 data Constraints (s :: Stage) = Constraints
   { _requirements :: Set (Annotated s (Requirement (Constraint s)))
@@ -67,9 +67,9 @@ emptyConstraints = Constraints
   , _assumptions  = Set.empty
   }
 
-type TypeConEnv = Map Name (Annotated KindCheck Kind) -- ^ Type constructor environment
+type TypeConEnv = Map Name (Annotated Kinded Kind) -- ^ Type constructor environment
 
-type TypeVarEnv = Map Name (Flavor, Annotated KindCheck Kind) -- ^ Type variable environment
+type TypeVarEnv = Map Name (Flavor, Annotated Kinded Kind) -- ^ Type variable environment
 
 -- | How a value of a data type holds a value of one of its parameters.
 data Storage = Inline | Indirect
@@ -90,7 +90,7 @@ emptyKindState = KindState
   , _storageEnv = Map.empty
   }
 
-type ConEnv = Map Name (Annotated TypeCheck QType) -- ^ Constructor environment
+type ConEnv = Map Name (Annotated Typed QType) -- ^ Constructor environment
 
 data Usage = Usage { _usedCount :: Int, _readCount :: Int }
 
@@ -102,9 +102,9 @@ instance Semigroup Usage where
 instance Monoid Usage where
   mempty = Usage { _usedCount = 0, _readCount = 0 }
 
-type VarEnv = Map Name (Usage, Annotated TypeCheck QType) -- ^ Variable environment
+type VarEnv = Map Name (Usage, Annotated Typed QType) -- ^ Variable environment
 
-type InbuiltEnv = Map Name (Inbuilt, Annotated TypeCheck QType) -- ^ Inbuilt environment
+type InbuiltEnv = Map Name (Inbuilt, Annotated Typed QType) -- ^ Inbuilt environment
 
 data TypeState = TypeState
   { _conEnv     :: ConEnv
@@ -128,9 +128,9 @@ emptyTypeState = TypeState
 data InstanceOrigin = Native | Trivial
   deriving Eq
 
-data Instance = IsInstance | IsInstanceOnlyIf [Annotated TypeCheck TypeConstraint]
+data Instance = IsInstance | IsInstanceOnlyIf [Annotated Typed TypeConstraint]
 
-type InstanceEnv = Map Name (Map TypeInstance ([Annotated TypeCheck Type] -> (InstanceOrigin, Instance))) -- ^ Instance environment
+type InstanceEnv = Map Name (Map TypeInstance ([Annotated Typed Type] -> (InstanceOrigin, Instance))) -- ^ Instance environment
 
 data State = State
   { _kindState   :: KindState

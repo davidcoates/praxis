@@ -34,6 +34,7 @@ module Common
   , modifyM
   , save
   , saveLift
+  , saveOver
   , MonadState
   , use
   , uses
@@ -146,6 +147,9 @@ save l c = do
   r <- c
   l .= x
   return r
+
+saveOver :: MonadState s m => Lens' s a -> (a -> a) -> m b -> m b
+saveOver l f c = save l (l %= f >> c)
 
 saveLift :: (MonadTrans t, MonadState s m, Monad (t m)) => Lens' s a -> t m b -> t m b
 saveLift l c = do

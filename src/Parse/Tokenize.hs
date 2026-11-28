@@ -18,9 +18,9 @@ import           Data.Maybe               (fromJust)
 run :: Bool -> String -> String -> Praxis [Sourced Token]
 run topLevel name text = do
   tokens <- Tokenizer.run token name text
-  display Parse "tokens" (separate " " (map (view value) tokens)) `ifFlag` debug
+  display "tokens" (separate " " (map (view value) tokens)) `ifFlag` debug
   let tokens' = unlayout topLevel tokens
-  display Parse "tokens with layout" (separate " " (map (view value) tokens')) `ifFlag` debug
+  display "tokens with layout" (separate " " (map (view value) tokens')) `ifFlag` debug
   return tokens'
 
 -- Helper functions

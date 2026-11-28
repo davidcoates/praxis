@@ -20,12 +20,12 @@ import           Data.Set            (Set, union)
 import qualified Data.Set            as Set
 
 
-run :: IsTerm a => Annotated KindCheck a -> KindM (Annotated KindCheck a)
+run :: IsTerm a => Annotated Kinded a -> KindM (Annotated Kinded a)
 run term = do
   term <- solve kindSolveLocal reduce term
   tryDefault term
 
-reduce :: Disambiguating (Reducer KindM KindCheck)
+reduce :: Disambiguating (Reducer KindM Kinded)
 reduce disambiguate (a :< constraint) = case constraint of
 
   KindIsEq kind1 kind2 | kind1 == kind2 -> return tautology
@@ -65,7 +65,7 @@ reduce disambiguate (a :< constraint) = case constraint of
   _ -> return contradiction
 
   where
-    kindUnis :: forall a. IsTerm a => Annotated KindCheck a -> Set Name
+    kindUnis :: forall a. IsTerm a => Annotated Kinded a -> Set Name
     kindUnis = extract (embedMonoid f) where
       f (_ :< kind)= case kind of
         KindUni n -> Set.singleton n
@@ -73,29 +73,29 @@ reduce disambiguate (a :< constraint) = case constraint of
 
 
 -- Rewrite helpers
-solved :: Resolver KindCheck -> KindM (Reduction KindM KindCheck)
+solved :: Resolver Kinded -> KindM (Reduction KindM Kinded)
 solved resolve = do
   lift $ checkState . kindState . typeConEnv %= fmap (sub resolve)
   typeVarEnvLocal %= fmap (over second (sub resolve))
   return (solution (resolve, pure))
 
-is :: Name -> Kind KindCheck -> Resolver KindCheck
+is :: Name -> Kind Kinded -> Resolver Kinded
 is n kind = embedSub f where
   f (a :< x) = case x of
     KindUni n' -> if n == n' then Just (a :< kind) else Nothing
     _          -> Nothing
 
 -- Check for undetermined unification variables, default them where possible
-tryDefault :: IsTerm a => Annotated KindCheck a -> KindM (Annotated KindCheck a)
+tryDefault :: IsTerm a => Annotated Kinded a -> KindM (Annotated Kinded a)
 tryDefault term@((src, _) :< _) = do
 
   -- TODO could just be a warning, and default to Type?
   let freeKinds = deepKindUnis term
-  when (not (null freeKinds)) $ lift $ throwAt KindCheck src $ "underdetermined kind: " <> pretty (Set.elemAt 0 freeKinds)
+  when (not (null freeKinds)) $ lift $ throwAt src $ "underdetermined kind: " <> pretty (Set.elemAt 0 freeKinds)
   return term
 
   where
-    deepKindUnis :: forall a. IsTerm a => Annotated KindCheck a -> Set Name
+    deepKindUnis :: forall a. IsTerm a => Annotated Kinded a -> Set Name
     deepKindUnis = deepExtract (embedMonoid f) where
       f (_ :< kind) = case kind of
         KindUni n -> Set.singleton n

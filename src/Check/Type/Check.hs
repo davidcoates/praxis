@@ -15,10 +15,11 @@ import           Stage
 import           Term
 
 
-run :: IsTerm a => Annotated KindCheck a -> Praxis (Annotated TypeCheck a)
+run :: IsTerm a => Annotated Kinded a -> Praxis (Annotated Typed a)
 run term = do
+  context .= "type check"
   (term, _) <- runStateT inner emptyTypeLocal
-  display TypeCheck "checked term" term `ifFlag` debug
+  display "checked term" term `ifFlag` debug
   return term
   where
     inner = do
@@ -39,5 +40,5 @@ checkMain = do
       case view value qTy of
         Mono (_ :< TypeFn (_ :< TypeUnit) (_ :< TypeUnit))
           -> mainName .= Just rename
-        _ -> throwAt TypeCheck (view source qTy) $
+        _ -> throwAt (view source qTy) $
                "main has bad type " <> written qTy <> ", expected () -> ()"

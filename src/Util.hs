@@ -5,6 +5,7 @@ module Util
   , eval
 
   , runPretty
+  , runUnlabelled
   , runEvaluate
 
   , trim
@@ -24,10 +25,10 @@ import           Stage
 import           Term
 
 
-parse :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Annotated Parse a)
-parse _ name term = Parse.run name term :: Praxis (Annotated Parse a)
+parse :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Annotated Bare a)
+parse _ name term = Parse.run name term :: Praxis (Annotated Bare a)
 
-check :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Annotated TypeCheck a)
+check :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Annotated Typed a)
 check ty name term = parse ty name term >>= Check.run
 
 lower :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Lower.Lowering a)
@@ -44,6 +45,9 @@ eval ty name term = do
 
 runPretty :: (IsTerm a, IsStage s) => Praxis (Annotated s a) -> IO String
 runPretty = runWith (\x -> fold (pretty x))
+
+runUnlabelled :: (IsTerm a, IsStage s) => Praxis (Annotated s a) -> IO String
+runUnlabelled = runWith (\x -> fold (unlabelled x))
 
 runEvaluate :: String -> String -> IO String
 runEvaluate program exp = runWith show (eval ProgramT "<program>" program >> eval ExpT "<expression>" exp)

@@ -24,20 +24,21 @@ import           Data.List         (partition)
 import           Data.Maybe        (mapMaybe)
 
 
-type Annotated a = Term.Annotated Lower a
+type Annotated a = Term.Annotated Typed a
 
 type family Evaluation a where
   Evaluation Exp = Value
   Evaluation _   = ()
 
 run :: IsTerm a => Annotated a -> Praxis (Evaluation a)
-run term = eval term
+run term = context .= "evaluate" >> eval term
 
 runMain :: Praxis ()
 runMain = do
+  context .= "evaluate"
   entry <- use mainName
   case entry of
-    Nothing     -> throw Evaluate ("missing main function" :: String)
+    Nothing     -> throw ("missing main function" :: String)
     Just rename -> do
       Just (Value.Fn f) <- (evalState . valueEnv) `uses` Map.lookup rename
       f Value.Unit
@@ -95,7 +96,7 @@ lookupValue src name = do
   entry <- (evalState . valueEnv) `uses` Map.lookup name
   case entry of
      Just val -> return val
-     Nothing  -> throwAt Evaluate src ("unknown variable " <> pretty name)
+     Nothing  -> throwAt src ("unknown variable " <> pretty name)
 
 evalExp :: Annotated Exp -> Praxis Value
 evalExp ((src, ty) :< exp) = case exp of
@@ -168,7 +169,7 @@ evalExp ((src, ty) :< exp) = case exp of
     evalExp exp
 
 
-evalInbuilt :: Inbuilt -> Substitution Lower -> Praxis Value
+evalInbuilt :: Inbuilt -> Substitution Typed -> Praxis Value
 evalInbuilt inbuilt specialization = return $ case inbuilt of
   InbuiltAdd      -> liftIII (+)
   InbuiltSubtract -> liftIII (-)
@@ -205,7 +206,7 @@ evalInbuilt inbuilt specialization = return $ case inbuilt of
     liftIIB f = Value.Fn (\(Value.Pair x y) -> return (Value.Bool (f (decon x) (decon y))))
 
 evalSwitch :: Maybe Source -> [(Annotated Exp, Annotated Exp)] -> Praxis Value
-evalSwitch src [] = throwAt Evaluate src ("inexhaustive switch" :: String)
+evalSwitch src [] = throwAt src ("inexhaustive switch" :: String)
 evalSwitch src ((condExp,bodyExp):alts) = do
   cond <- evalExp condExp
   case cond of
@@ -213,7 +214,7 @@ evalSwitch src ((condExp,bodyExp):alts) = do
     Value.Bool False -> evalSwitch src alts
 
 evalCase :: Maybe Source -> Value -> [(Annotated Pat, Annotated Exp)] -> Praxis Value
-evalCase src val [] = throwAt Evaluate src ("no matching pattern for value " <> pretty (show val))
+evalCase src val [] = throwAt src ("no matching pattern for value " <> pretty (show val))
 evalCase src val ((pat,exp):alts) = case tryMatch val pat of
   Just doMatch -> save (evalState . valueEnv) $ do
     doMatch
@@ -224,7 +225,7 @@ evalCase src val ((pat,exp):alts) = case tryMatch val pat of
 forceMatch :: Maybe Source -> Value -> Annotated Pat -> Praxis ()
 forceMatch src val pat = case tryMatch val pat of
   Just doMatch -> doMatch
-  Nothing -> throwAt Evaluate src ("no matching pattern for value " <> pretty (show val))
+  Nothing -> throwAt src ("no matching pattern for value " <> pretty (show val))
 
 evalBind :: Annotated Bind -> Praxis ()
 evalBind ((src, _) :< Bind pat exp) = do

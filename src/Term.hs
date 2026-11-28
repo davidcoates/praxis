@@ -272,17 +272,14 @@ newtype Requirement a (s :: Stage) = Requirement (Annotated s a)
   deriving (Eq, Ord)
 
 type family Annotation (s :: Stage) a where
-  Annotation KindCheck Type = Annotated KindCheck Kind
-  Annotation KindCheck TypePat = Annotated KindCheck Kind
-  Annotation KindCheck DeclType = Annotated KindCheck Kind
-  Annotation KindCheck (Requirement KindConstraint) = KindReason
-  Annotation TypeCheck DataCon = Annotated TypeCheck QType
-  Annotation TypeCheck Exp = Annotated TypeCheck Type
-  Annotation TypeCheck Pat = Annotated TypeCheck Type
-  Annotation TypeCheck (Requirement TypeConstraint) = TypeReason
-  Annotation Lower DataCon = Annotated Lower QType
-  Annotation Lower Exp = Annotated Lower Type
-  Annotation Lower Pat = Annotated Lower Type
+  Annotation Kinded Type = Annotated Kinded Kind
+  Annotation Kinded TypePat = Annotated Kinded Kind
+  Annotation Kinded DeclType = Annotated Kinded Kind
+  Annotation Kinded (Requirement KindConstraint) = KindReason
+  Annotation Typed DataCon = Annotated Typed QType
+  Annotation Typed Exp = Annotated Typed Type
+  Annotation Typed Pat = Annotated Typed Type
+  Annotation Typed (Requirement TypeConstraint) = TypeReason
   Annotation s a = ()
 
 type Annotated (s :: Stage) a = Tag (Maybe Source, Annotation s a) (a s)
@@ -302,12 +299,12 @@ written x = case view source x of
   Nothing  -> error "written: term has no source"
 
 data TypeReason
-  = TypeReasonApply (Annotated TypeCheck Exp)
-  | TypeReasonBind (Annotated TypeCheck Bind)
+  = TypeReasonApply (Annotated Typed Exp)
+  | TypeReasonBind (Annotated Typed Bind)
   | TypeReasonCaptured Name
   | TypeReasonCaseCongruence
   | TypeReasonConstructor Name
-  | TypeReasonFunctionCongruence Name (Maybe (Annotated TypeCheck QType))
+  | TypeReasonFunctionCongruence Name (Maybe (Annotated Typed QType))
   | TypeReasonHole
   | TypeReasonIfCondition
   | TypeReasonIfCongruence
@@ -317,20 +314,20 @@ data TypeReason
   | TypeReasonNotConsumed Name
   | TypeReasonNotConsumedInBranch Name
   | TypeReasonRead Name
-  | TypeReasonSignature (Annotated TypeCheck Type)
+  | TypeReasonSignature (Annotated Typed Type)
   | TypeReasonSpecialization Name
   | TypeReasonSwitchCondition
   | TypeReasonSwitchCongruence
   deriving (Eq, Ord)
 
 data KindReason
-  = KindReasonData Name [Annotated KindCheck TypePat]
-  | KindReasonDataCon (Annotated KindCheck DataCon)
-  | KindReasonQType (Annotated KindCheck QType)
-  | KindReasonTypeApply (Annotated KindCheck Type)
-  | KindReasonTypeApplyOp (Annotated KindCheck Type)
-  | KindReasonType (Annotated KindCheck Type)
-  | KindReasonTypePat (Annotated KindCheck TypePat)
+  = KindReasonData Name [Annotated Kinded TypePat]
+  | KindReasonDataCon (Annotated Kinded DataCon)
+  | KindReasonQType (Annotated Kinded QType)
+  | KindReasonTypeApply (Annotated Kinded Type)
+  | KindReasonTypeApplyOp (Annotated Kinded Type)
+  | KindReasonType (Annotated Kinded Type)
+  | KindReasonTypePat (Annotated Kinded TypePat)
   deriving (Eq, Ord)
 
 -- TODO what about TypeApply?

@@ -29,9 +29,9 @@ runInternal c = case unsafePerformIO (runPraxis (flags . silent .= True >> c)) o
   Left e  -> error ("internal computation failed: " ++ e)
   Right x -> x
 
-kind :: String -> Annotated KindCheck Kind
+kind :: String -> Annotated Kinded Kind
 kind s = cast $ runInternal (Parse.run "<inbuilt>" s) where
-  cast :: forall a. IsTerm a => Annotated Parse a -> Annotated KindCheck a
+  cast :: forall a. IsTerm a => Annotated Bare a -> Annotated Kinded a
   cast ((src, _) :< term) = case termT :: TermT a of
     KindT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
 
@@ -67,19 +67,19 @@ initialStorageEnv = Map.fromList
   ]
 
 
-integral :: Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint
+integral :: Annotated Typed Type -> Annotated Typed TypeConstraint
 integral t = unsourced (TypeIsInstance Integral t)
 
-clone :: Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint
+clone :: Annotated Typed Type -> Annotated Typed TypeConstraint
 clone t = unsourced (TypeIsInstance Clone t)
 
-drop :: Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint
+drop :: Annotated Typed Type -> Annotated Typed TypeConstraint
 drop t = unsourced (TypeIsInstance Drop t)
 
-copy :: Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint
+copy :: Annotated Typed Type -> Annotated Typed TypeConstraint
 copy t = unsourced (TypeIsInstance Copy t)
 
-capture :: Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint
+capture :: Annotated Typed Type -> Annotated Typed TypeConstraint
 capture t = unsourced (TypeIsInstance Capture t)
 
 initialInstanceEnv :: InstanceEnv
@@ -139,7 +139,7 @@ initialInstanceEnv = Map.fromList
       ]
 
 
-inbuilts :: [(Inbuilt, Annotated TypeCheck QType)]
+inbuilts :: [(Inbuilt, Annotated Typed QType)]
 inbuilts =
   [ (InbuiltAdd,      poly "forall a | a : Integral. (a, a) -> a") -- TODO should be Num, not Integral
   , (InbuiltSubtract, poly "forall a | a : Integral. (a, a) -> a")
@@ -173,15 +173,15 @@ inbuilts =
 initialInbuiltEnv :: InbuiltEnv
 initialInbuiltEnv = Map.fromList [ (mkName (show inbuilt), (inbuilt, qTy)) | (inbuilt, qTy) <- inbuilts ]
 
-mono :: String -> Annotated TypeCheck Type
+mono :: String -> Annotated Typed Type
 mono s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeConEnv >> Parse.run "<inbuilt>" s) where
-  cast :: forall a. IsTerm a => Annotated Parse a -> Annotated TypeCheck a
+  cast :: forall a. IsTerm a => Annotated Bare a -> Annotated Typed a
   cast ((src, _) :< term) = case termT :: TermT a of
     TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
 
-poly :: String -> Annotated TypeCheck QType
+poly :: String -> Annotated Typed QType
 poly s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeConEnv >> Parse.run "<inbuilt>" s) where
-  cast :: forall a. IsTerm a => Annotated Parse a -> Annotated TypeCheck a
+  cast :: forall a. IsTerm a => Annotated Bare a -> Annotated Typed a
   cast ((src, _) :< term) = case termT :: TermT a of
     TypeT           -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
     QTypeT          -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
@@ -197,7 +197,7 @@ runWithPrelude c = runPraxis (importPrelude >> c) where
     checkState . kindState . storageEnv .= initialStorageEnv
     checkState . typeState . inbuiltEnv .= initialInbuiltEnv
     flags . silent .= True
-    Parse.run "<prelude>" prelude :: Praxis (Annotated Parse Program)
+    Parse.run "<prelude>" prelude :: Praxis (Annotated Bare Program)
     flags . silent .= False
 
 

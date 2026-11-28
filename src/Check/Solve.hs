@@ -20,13 +20,14 @@ import           Check.State          (Constraint (..), Constraints,
                                        assumptions, requirements)
 import           Common
 import           Control.Monad        (foldM)
-import           Control.Monad.Except (MonadError, throwError)
-import           Control.Monad.State  (MonadState)
+import           Control.Monad.State  (StateT)
+import           Control.Monad.Trans  (lift)
 import           Data.Maybe           (isJust)
 import           Data.Monoid          (Any (..))
 import qualified Data.Monoid.Colorful as Colored
 import qualified Data.Set             as Set
 import           Introspect
+import           Praxis
 import           Print
 import           Stage
 import           Term
@@ -96,8 +97,7 @@ solve :: forall s c a m st.
   , Pretty (Annotation s (Requirement c))
   , Ord (Annotation s (Requirement c))
   , Constraint s ~ c
-  , MonadState st m
-  , MonadError String m
+  , m ~ StateT st Praxis
   ) => Lens' st (Constraints s) -> Disambiguating (Reducer m s) -> Annotated s a -> m (Annotated s a)
 
 solve state reduce term = do
@@ -142,14 +142,8 @@ solve state reduce term = do
 
         TreeSkip
           | disambiguate -> let Goal crumbs tree : _ = goals in
-              throwError $ formatError (stageT :: StageT s) $ "unsolved constraint: " <> pretty tree <> printCrumbs (stageT :: StageT s) crumbs
+              lift $ throw $ "unsolved constraint: " <> pretty tree <> printCrumbs (stageT :: StageT s) crumbs
           | otherwise    -> solve' True (term, goals)
-
-formatError :: IsStage s => StageT s -> Colored String -> String
-formatError stage msg = fold $
-  Colored.Value (show (stageToEnum stage)) <> " " <>
-  Colored.Style Colored.Bold (Colored.Fg Colored.Red ("error" :: Colored String)) <> ": " <>
-  msg
 
 printCrumbs :: Pretty (Annotation s (Requirement (Constraint s))) => StageT s -> Crumbs s -> Colored String
 printCrumbs _ (crumb:crumbs) = primary <> printCrumb crumb <> (if null crumbs then Colored.Nil else secondary <> separate "\n  | - " (map printCrumb crumbs)) where
@@ -170,8 +164,7 @@ reduceGoals :: forall s c m st.
   , Ord (c s)
   , Pretty (Annotation s (Requirement c))
   , Constraint s ~ c
-  , MonadState st m
-  , MonadError String m
+  , m ~ StateT st Praxis
   ) => Lens' st (Constraints s) -> Reducer m s -> [Goal s] -> m ([Goal s], TreeReduction m s)
 
 reduceGoals state reduce = \case
@@ -186,7 +179,7 @@ reduceGoals state reduce = \case
         Nothing   -> []
     case r1 of
       TreeContradiction trace
-        -> throwError $ formatError (stageT :: StageT s) $ printTrace trace
+        -> lift $ throw $ printTrace trace
       TreeProgress -> do
         (goals, r2) <- reduceGoals state reduce goals
         return (goal ++ goals, noskip r2)
@@ -206,8 +199,7 @@ reduceTree :: forall s c m st.
   , IsTerm c
   , IsStage s
   , Constraint s ~ c
-  , MonadState st m
-  , MonadError String m
+  , m ~ StateT st Praxis
   ) => Lens' st (Constraints s) -> Reducer m s -> Tree s -> m (Maybe (Tree s), TreeReduction m s)
 
 -- Note: The supplied assumption may only be used locally (i.e. within 'tree').
@@ -215,9 +207,7 @@ reduceTree :: forall s c m st.
 reduceTree state reduce tree = case tree of
 
   Assume constraint tree ->
-    save (state . assumptions) $ do
-      state . assumptions %= Set.insert constraint
-      reduceTree state reduce tree
+    saveOver (state . assumptions) (Set.insert constraint) $ reduceTree state reduce tree
 
   Branch constraint subtrees -> do
     assumptions' <- use (state . assumptions)

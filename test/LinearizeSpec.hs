@@ -37,7 +37,7 @@ read_only : List I32 -> I32
 read_only xs = read xs in sum xs
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed List = Nil ( ) | Cons ( I32 , List )
 rec
   consume : List I32 -> ( ) = cases
@@ -59,7 +59,7 @@ one_branch : (Bool, List I32) -> ()
 one_branch (b, xs) = if b then consume xs else ()
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed List = Nil ( ) | Cons ( I32 , List )
 rec
   consume : List I32 -> ( ) = cases
@@ -80,7 +80,7 @@ nested : (Bool, List I32) -> ()
 nested (b, xs) = consume (if b then xs else Nil ())
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed List = Nil ( ) | Cons ( I32 , List )
 rec
   consume : List I32 -> ( ) = cases
@@ -102,7 +102,7 @@ in_switch (n, xs) = switch
   n > 0  -> consume xs seq n
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed List = Nil ( ) | Cons ( I32 , List )
 rec
   consume : List I32 -> ( ) = cases
@@ -130,7 +130,7 @@ let_scope : List I32 -> I32
 let_scope xs = let ys = xs in read ys in sum ys
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed List = Nil ( ) | Cons ( I32 , List )
 rec
   consume : List I32 -> ( ) = cases
@@ -152,7 +152,7 @@ copy_only : (I32, I32) -> I32
 copy_only (x, y) = read y in x + y
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 copy_only : ( I32 , I32 ) -> I32 = \ ( x , y ) -> read y in add ( x , y )
 |]
 
@@ -256,7 +256,7 @@ g (b, xs) = switch
   True               -> consume xs
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 datatype boxed List = Nil ( ) | Cons ( I32 , List )
 rec
   consume : List I32 -> ( ) = cases
@@ -283,7 +283,7 @@ use_twice : (I32 -> I32) -> I32
 use_twice f = f (f 1)
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 use_twice : ( I32 -> I32 ) -> I32 = \ f -> copy f ( f 1 )
 |]
 
@@ -298,7 +298,7 @@ f x = (g, x) where
   g y = x + y
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 g : ( I32 , I32 ) -> I32 = \ ( x , y ) -> add ( x , y )
 f = \ x -> ( let x_copy = copy x in closure [ x_copy ] g , x )
 |]
@@ -313,7 +313,7 @@ const_zero : I32 -> I32
 const_zero _ = 0
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 const_zero : I32 -> I32 = \ hole -> 0 defer drop hole
 |]
 
@@ -325,7 +325,7 @@ f : (Bool, I32) -> I32
 f (b, x) = (if b then x else 0) + x
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 f : ( Bool , I32 ) -> I32 = \ ( b , x ) -> add ( if b then copy x else 0 , x )
 |]
 
@@ -341,7 +341,7 @@ f : (Bool, I32) -> I32
 f (b, x) = if b then x + x else x
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 f : ( Bool , I32 ) -> I32 = \ ( b , x ) -> if b then add ( copy x , x ) else x
 |]
 
@@ -357,7 +357,7 @@ f : I32 -> I32
 f x = read x in x + x
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 f : I32 -> I32 = \ x -> read x in add ( copy x , x )
 |]
 
@@ -375,7 +375,7 @@ apply_both p = fst p + snd p where
   snd (_, n) = n
 |]
 
-    it "lowers" $ runPretty (lower ProgramT "<program>" program) `shouldReturn` trim [r|
+    it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
 fst : ( I32 -> I32 , I32 ) -> I32 = \ ( f , n ) -> f n
 snd : ( I32 -> I32 , I32 ) -> I32 = \ ( hole , n ) -> n defer drop hole
 apply_both : ( I32 -> I32 , I32 ) -> I32 = \ p -> add ( fst ( copy p ) , snd p )

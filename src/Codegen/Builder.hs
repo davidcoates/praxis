@@ -65,7 +65,7 @@ import qualified Data.Set                  as Set
 import           Prelude                   hiding (null)
 
 
-type Type' = Annotated Lower Type
+type Type' = Annotated Typed Type
 
 -- | A (monomorphic) data type: its constructors in tag order, with their payload types if they take an argument.
 data DataInfo = DataInfo
@@ -148,7 +148,7 @@ runBuilder b s = do
   return (Module (reverse (view globals s')) (reverse (view functions s')))
 
 codegenError :: String -> Builder a
-codegenError msg = lift (throw Codegen msg)
+codegenError msg = lift (throw msg)
 
 
 -- * Fresh names

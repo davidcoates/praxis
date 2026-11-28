@@ -30,13 +30,13 @@ import qualified Data.Set            as Set
 import           Prelude             hiding (exp)
 
 
-run :: IsTerm a => Annotated Initial a -> Praxis (Annotated Parse a)
+run :: IsTerm a => Annotated Bare a -> Praxis (Annotated Bare a)
 run term = do
   term <- desugar term
-  display Parse "desugared term" term `ifFlag` debug
+  display "desugared term" term `ifFlag` debug
   return term
 
-desugar :: IsTerm a => Annotated Initial a -> Praxis (Annotated Parse a)
+desugar :: IsTerm a => Annotated Bare a -> Praxis (Annotated Bare a)
 desugar term = ($ term) $ case typeof (view value term) of
   BindT           -> auto
   DataConT        -> auto
@@ -50,18 +50,18 @@ desugar term = ($ term) $ case typeof (view value term) of
   TypeConstraintT -> auto
   ty              -> error (show ty)
   where
-    auto :: (IsTerm a, Annotation Initial a ~ Annotation Parse a) => Annotated Initial a -> Praxis (Annotated Parse a)
+    auto :: (IsTerm a, Annotation Bare a ~ Annotation Bare a) => Annotated Bare a -> Praxis (Annotated Bare a)
     auto = value (recurseTerm desugar)
 
 
-desugarProgram :: Annotated Initial Program -> Praxis (Annotated Parse Program)
+desugarProgram :: Annotated Bare Program -> Praxis (Annotated Bare Program)
 desugarProgram (a :< Program decls) = do
   decls <- (catMaybes <$> traverse desugarDecl decls) >>= coalesceDecls
   return (a :< Program decls)
 
-collectFreeVars :: Annotated Initial Exp -> Set Name
+collectFreeVars :: Annotated Bare Exp -> Set Name
 collectFreeVars x = collectFreeVars' x where
-  collectFreeVars' :: IsTerm a => Annotated Initial a -> Set Name
+  collectFreeVars' :: IsTerm a => Annotated Bare a -> Set Name
   collectFreeVars' (_ :< x) = case typeof x of
     ExpT -> case x of
       Var n -> Set.singleton n
@@ -74,7 +74,7 @@ collectFreeVars x = collectFreeVars' x where
 
 
 -- Helper for desugaring "&". It turns top-level VarRefSugar into Var and returns the name of such variables
-desugarExpRef :: Annotated Initial Exp -> Praxis (Annotated Parse Exp, Set Name)
+desugarExpRef :: Annotated Bare Exp -> Praxis (Annotated Bare Exp, Set Name)
 desugarExpRef (a :< exp) = case exp of
 
   Sig exp ty -> do
@@ -94,7 +94,7 @@ desugarExpRef (a :< exp) = case exp of
     return (exp, Set.empty)
 
 
-desugarExp :: Annotated Initial Exp -> Praxis (Annotated Parse Exp)
+desugarExp :: Annotated Bare Exp -> Praxis (Annotated Bare Exp)
 desugarExp (a@(src, _) :< exp) = case exp of
 
   Apply f x -> do
@@ -102,16 +102,16 @@ desugarExp (a@(src, _) :< exp) = case exp of
     let freeVars = collectFreeVars x
     (x, readVars) <- desugarExpRef x
     let mixedVars = freeVars `Set.intersection` readVars
-    when (not (null mixedVars)) $ throwAt Parse src $ "variable(s) " <> separate ", " (map pretty (Set.elems mixedVars)) <> " used in a read context"
+    when (not (null mixedVars)) $ throwAt src $ "variable(s) " <> separate ", " (map pretty (Set.elems mixedVars)) <> " used in a read context"
     let unrollReads []     = (a :< Apply f x)
         unrollReads (v:vs) = (a :< Read v (unrollReads vs))
     return (unrollReads (Set.elems readVars))
 
   DoSugar stmts -> desugarStmts stmts where
-    desugarStmts :: [Annotated Initial Stmt] -> Praxis (Annotated Parse Exp)
+    desugarStmts :: [Annotated Bare Stmt] -> Praxis (Annotated Bare Exp)
     desugarStmts [stmt]
       | (_ :< StmtExp exp)   <- stmt = desugarExp exp
-      | (_ :< StmtBind bind) <- stmt = throwAt Parse (view source stmt) ("do block must end in an expression" :: String)
+      | (_ :< StmtBind bind) <- stmt = throwAt (view source stmt) ("do block must end in an expression" :: String)
     desugarStmts (stmt:stmts)
       | (_ :< StmtExp exp) <- stmt = do
         exp1 <- desugarExp exp
@@ -127,7 +127,7 @@ desugarExp (a@(src, _) :< exp) = case exp of
   -- Call Mixfix.parse to fold the token sequence into a single expression, then desugar that expression
   MixfixSugar tokens -> Mixfix.parse src tokens >>= desugar
 
-  VarRefSugar var -> throwAt Parse src $ "observed variable " <> pretty var <> " is not in a valid read context"
+  VarRefSugar var -> throwAt src $ "observed variable " <> pretty var <> " is not in a valid read context"
 
   Con n | n == mkName "True"  -> pure (a :< Lit (Bool True))
 
@@ -141,7 +141,7 @@ desugarExp (a@(src, _) :< exp) = case exp of
   _           -> (a :<) <$> recurseTerm desugar exp
 
 
-desugarOp :: Annotated Initial Op -> Praxis (Annotated Parse Op)
+desugarOp :: Annotated Bare Op -> Praxis (Annotated Bare Op)
 desugarOp op@(a@(src, _) :< Op parts) = do
 
   let
@@ -151,35 +151,35 @@ desugarOp op@(a@(src, _) :< Op parts) = do
       []                   -> False
       (p:ps)               -> hasConsecutiveHoles ps
 
-  when (hasConsecutiveHoles parts) $ throwAt Parse src $ "op " <> pretty op <> " has two consecutive holes"
+  when (hasConsecutiveHoles parts) $ throwAt src $ "op " <> pretty op <> " has two consecutive holes"
   return (a :< Op parts)
 
 
-desugarPrec :: Annotated Initial Prec -> Praxis (Annotated Parse Prec)
+desugarPrec :: Annotated Bare Prec -> Praxis (Annotated Bare Prec)
 desugarPrec (a@(src, _) :< Prec ord op) = do
 
   op <- desugarOp op
 
   -- check the op exists
   opDefinitions <- use (parseState . opState . definitions)
-  unless (op `Map.member` opDefinitions) $ throwAt Parse src $ "unknown op " <> pretty op
+  unless (op `Map.member` opDefinitions) $ throwAt src $ "unknown op " <> pretty op
 
   return (a :< Prec ord op)
 
 
-desugarOpRules :: Annotated Parse Op -> Annotated Initial OpRules -> Praxis (Maybe Assoc, [Annotated Parse Prec])
+desugarOpRules :: Annotated Bare Op -> Annotated Bare OpRules -> Praxis (Maybe Assoc, [Annotated Bare Prec])
 desugarOpRules op ((src, _) :< OpRules rules) = do
 
     let (assocs, precs) = partitionEithers rules
 
-    when (length assocs > 1) $ throwAt Parse src $ "more than one associativity specified for op " <> pretty op
-    when (length precs > 1) $ throwAt Parse src $ "more than one precedence block specified for op " <> pretty op
+    when (length assocs > 1) $ throwAt src $ "more than one associativity specified for op " <> pretty op
+    when (length precs > 1) $ throwAt src $ "more than one precedence block specified for op " <> pretty op
 
     precs <- traverse desugarPrec (concat precs)
     return (listToMaybe assocs, precs)
 
 
-desugarDecl :: Annotated Initial Decl -> Praxis (Maybe (Annotated Parse Decl))
+desugarDecl :: Annotated Bare Decl -> Praxis (Maybe (Annotated Bare Decl))
 desugarDecl (a@(src, _) :< decl) = case decl of
 
   DeclOpSugar op name rules -> do
@@ -187,7 +187,7 @@ desugarDecl (a@(src, _) :< decl) = case decl of
     op@(_ :< Op parts) <- desugarOp op
     (assoc, precs) <- desugarOpRules op rules
 
-    let checkNoAssoc = unless (isNothing assoc) $ throwAt Parse src $ "associativity can not be specified for non-infix op " <> pretty op
+    let checkNoAssoc = unless (isNothing assoc) $ throwAt src $ "associativity can not be specified for non-infix op " <> pretty op
     fixity <- case (head parts, last parts) of
       (Nothing, Nothing) -> return (Infix assoc)
       (Nothing,  Just _) -> checkNoAssoc >> return Postfix
@@ -217,7 +217,7 @@ desugarDecl (a@(src, _) :< decl) = case decl of
     return $ Just (a :< DeclType decl)
 
 
-desugarDeclRec :: Annotated Initial DeclRec -> Praxis (Annotated Parse DeclRec)
+desugarDeclRec :: Annotated Bare DeclRec -> Praxis (Annotated Bare DeclRec)
 desugarDeclRec (a@(src, _) :< decl) = (a :<) <$> case decl of
 
   DeclRecTerm decl -> DeclRecTerm <$> desugarDeclTerm True True decl
@@ -232,23 +232,23 @@ expIsFunction (_ :< exp) = case exp of
   _          -> False
 
 
-desugarDeclTerm :: Bool -> Bool -> Annotated Initial DeclTerm -> Praxis (Annotated Parse DeclTerm)
+desugarDeclTerm :: Bool -> Bool -> Annotated Bare DeclTerm -> Praxis (Annotated Bare DeclTerm)
 desugarDeclTerm top recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
 
   DeclTermDefSugar name args exp -> do
     args <- traverse desugarPat args
     let
-      curry :: [Annotated Parse Pat] -> Annotated Parse Exp -> Annotated Parse Exp
+      curry :: [Annotated Bare Pat] -> Annotated Bare Exp -> Annotated Bare Exp
       curry []     e = e
       curry (p:ps) e = (view source p <> view source e, ()) :< Lambda p (curry ps e)
     exp <- curry args <$> desugarExp exp
-    when (recursive && not (expIsFunction exp)) $ throwAt Parse src $ "non-function " <> pretty name <> " can not be recursive"
+    when (recursive && not (expIsFunction exp)) $ throwAt src $ "non-function " <> pretty name <> " can not be recursive"
     return $ DeclTermVar name Nothing exp
 
   DeclTermSigSugar _ _ -> recurseTerm desugar decl -- handled by coalesce*
 
 
-desugarDeclType :: Bool -> Annotated Initial DeclType -> Praxis (Annotated Parse DeclType)
+desugarDeclType :: Bool -> Annotated Bare DeclType -> Praxis (Annotated Bare DeclType)
 desugarDeclType recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
 
   DeclTypeDataSugar optMode name args alts -> do
@@ -266,7 +266,7 @@ coalesceDeclTerms (decl:decls) = case decl of
       let decl = (a1 <> a2) :< DeclTermVar name2 (Just sig) exp
       decls <- coalesceDeclTerms decls
       return (decl:decls)
-    _ -> throwAt Parse src $ "declaration of " <> pretty name1 <> " lacks an accompanying binding"
+    _ -> throwAt src $ "declaration of " <> pretty name1 <> " lacks an accompanying binding"
   _ -> (decl:) <$> coalesceDeclTerms decls
 
 spanMaybe :: (a -> Maybe b) -> [a] -> ([b], [a])
@@ -295,7 +295,7 @@ coalesceDecls (decl:decls) = (decl:) <$> coalesceDecls decls
 
 
 -- TODO check for overlapping patterns?
-desugarPat :: Annotated Initial Pat -> Praxis (Annotated Parse Pat)
+desugarPat :: Annotated Bare Pat -> Praxis (Annotated Bare Pat)
 desugarPat (a :< pat) = case pat of
 
   PatData n Nothing | n == mkName "True"  -> pure (a :< PatLit (Bool True))
@@ -305,7 +305,7 @@ desugarPat (a :< pat) = case pat of
   _                                       -> (a :<) <$> recurseTerm desugar pat
 
 
-desugarType :: Annotated Initial Type -> Praxis (Annotated Parse Type)
+desugarType :: Annotated Bare Type -> Praxis (Annotated Bare Type)
 desugarType (a :< ty) = case ty of
 
   -- TODO allow more generic type synonyms
@@ -327,12 +327,12 @@ isAcyclic g = isAcyclic' (map fst (assocs g)) where
   isAcyclic' ns = if null leaves then False else isAcyclic' (ns \\ leaves) where
     leaves = filter (\n -> null (g ! n `intersect` ns)) ns
 
-registerOp :: Maybe Source -> Annotated Parse Op -> (Name, Fixity) -> [Annotated Parse Prec] -> Praxis ()
+registerOp :: Maybe Source -> Annotated Bare Op -> (Name, Fixity) -> [Annotated Bare Prec] -> Praxis ()
 registerOp src op (name, fixity) precs = do
 
     -- definition
     opDefinitions <- use (parseState . opState . definitions)
-    when (op `Map.member` opDefinitions) $ throwAt Parse src ("operator already defined" :: String)
+    when (op `Map.member` opDefinitions) $ throwAt src ("operator already defined" :: String)
     parseState . opState . definitions %= Map.insert op (name, fixity)
 
     -- node
@@ -343,7 +343,7 @@ registerOp src op (name, fixity) precs = do
       [_ :< Prec _ refOp] ->
         parseState . opState . nodes %= map (\ops -> if refOp `elem` ops then op : ops else ops)
       _ ->
-        throwAt Parse src $ "more than one equal precedence specified for op " <> pretty op
+        throwAt src $ "more than one equal precedence specified for op " <> pretty op
 
     -- edges (precedence relations)
     opNodes <- use (parseState . opState . nodes)
@@ -356,7 +356,7 @@ registerOp src op (name, fixity) precs = do
         [ (op, refOp) | (_ :< Prec LT refOp) <- precs ] ++
         [ (refOp, op) | (_ :< Prec GT refOp) <- precs ]
 
-      addEdge :: (Annotated Parse Op, Annotated Parse Op) -> Graph -> Graph
+      addEdge :: (Annotated Bare Op, Annotated Bare Op) -> Graph -> Graph
       addEdge (a, b) graph =
         let
           (a', b') = (nodeToIndex Map.! a, nodeToIndex Map.! b)
@@ -367,6 +367,6 @@ registerOp src op (name, fixity) precs = do
 
     -- check precedence is acyclic
     opPrecedence <- use (parseState . opState . precedence)
-    unless (isAcyclic opPrecedence) $ throwAt Parse src ("operator precedence forms a cycle" :: String)
+    unless (isAcyclic opPrecedence) $ throwAt src ("operator precedence forms a cycle" :: String)
 
     return ()

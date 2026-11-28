@@ -30,6 +30,7 @@ module Praxis
   , lowerState
   , evalState
   , mainName
+  , context
 
   , freshKindUni
   , freshRef
@@ -87,6 +88,8 @@ data PraxisState = PraxisState
   , _lowerState :: Lower.State
   , _evalState  :: Eval.State
   , _mainName   :: Maybe Name
+  , _context    :: String
+  -- ^ The running pass, which labels errors, warnings and debug output.
   }
 
 type Praxis = ExceptT String (StateT PraxisState IO)
@@ -113,6 +116,7 @@ emptyState = PraxisState
   , _lowerState = Lower.emptyState
   , _evalState  = Eval.emptyState
   , _mainName   = Nothing
+  , _context    = error "no context for an error, warning or debug output"
   }
 
 makeLenses ''Flags
@@ -123,33 +127,35 @@ makeLenses ''PraxisState
 abort :: Colored String -> Praxis b
 abort err = ExceptT (return (Left (fold err)))
 
--- <stage> <message> at <src>
-format :: Stage -> Maybe Source -> Colored String -> Colored String
-format stage src message =
-  let
-    stageMessage = Colored.Value (show stage) <> " " <> message
-  in
-    case src of
-      Nothing  -> stageMessage
-      Just src -> stageMessage <> " at " <> Colored.Style Bold (Colored.Value (show src))
+-- <context> <message> at <src>
+format :: Maybe Source -> Colored String -> Praxis (Colored String)
+format src message = do
+  name <- use context
+  let contextMessage = Colored.Value name <> " " <> message
+  return $ case src of
+    Nothing  -> contextMessage
+    Just src -> contextMessage <> " at " <> Colored.Style Bold (Colored.Value (show src))
 
-warnAt :: Pretty a => Stage -> Maybe Source -> a -> Praxis ()
-warnAt stage src x = (`ifFlag` debug) $ do
-  displayLn $ format stage src (Colored.Style Bold (Colored.Fg Yellow ("warning" :: Colored String))) <> ": " <> pretty x
+warnAt :: Pretty a => Maybe Source -> a -> Praxis ()
+warnAt src x = (`ifFlag` debug) $ do
+  msg <- format src (Colored.Style Bold (Colored.Fg Yellow ("warning" :: Colored String)))
+  displayLn $ msg <> ": " <> pretty x
 
-warn :: Pretty a => Stage -> a -> Praxis ()
-warn stage = warnAt stage Nothing
+warn :: Pretty a => a -> Praxis ()
+warn = warnAt Nothing
 
-throwAt :: Pretty a => Stage -> Maybe Source -> a -> Praxis b
-throwAt stage src x = do
-  abort $ format stage src (Colored.Style Bold (Colored.Fg Red ("error" :: Colored String))) <> ": " <> pretty x
+throwAt :: Pretty a => Maybe Source -> a -> Praxis b
+throwAt src x = do
+  msg <- format src (Colored.Style Bold (Colored.Fg Red ("error" :: Colored String)))
+  abort $ msg <> ": " <> pretty x
 
-throw :: Pretty a => Stage -> a -> Praxis b
-throw stage = throwAt stage Nothing
+throw :: Pretty a => a -> Praxis b
+throw = throwAt Nothing
 
-display :: Pretty a => Stage -> String -> a -> Praxis ()
-display stage info x = do
-  displayLn $ format stage Nothing (Colored.Fg White (Colored.Bg Green (Colored.Style Bold (Colored.Value info))))
+display :: Pretty a => String -> a -> Praxis ()
+display info x = do
+  msg <- format Nothing (Colored.Fg White (Colored.Bg Green (Colored.Style Bold (Colored.Value info))))
+  displayLn msg
   displayLn $ pretty x
 
 displayLn :: Colored String -> Praxis ()
@@ -195,26 +201,26 @@ runPraxis c = fst <$> runPraxis' c emptyState
 ifFlag :: Praxis () -> Lens' Flags Bool -> Praxis ()
 ifFlag c f = use (flags . f) >>= (flip when) c
 
-freshKindUni :: Praxis (Annotated KindCheck Kind)
+freshKindUni :: Praxis (Annotated Kinded Kind)
 freshKindUni = do
   (k:ks) <- use (fresh . freshKindUnis)
   fresh . freshKindUnis .= ks
   return (unsourced (KindUni (mkName k)))
 
-freshRef :: Praxis (Annotated TypeCheck Type)
+freshRef :: Praxis (Annotated Typed Type)
 freshRef = do
   (l:ls) <- use (fresh . freshRefs)
   fresh . freshRefs .= ls
   return $ unsourced (TypeRef (mkName l))
 
-freshTypeUni :: Flavor -> Praxis (Annotated TypeCheck Type)
+freshTypeUni :: Flavor -> Praxis (Annotated Typed Type)
 freshTypeUni f = case f of
   Plain -> freshTypeUni' freshTypeUniPlains KindType
   Ref   -> freshTypeUni' freshTypeUniRefs   KindRef
   Value -> freshTypeUni' freshTypeUniValues KindType
   View  -> freshTypeUni' freshTypeUniViews  KindView
   where
-    freshTypeUni' :: Lens' Fresh [String] -> (Kind TypeCheck) -> Praxis (Annotated TypeCheck Type)
+    freshTypeUni' :: Lens' Fresh [String] -> (Kind Typed) -> Praxis (Annotated Typed Type)
     freshTypeUni' freshTypeUnis kind = do
       (x:xs) <- use (fresh . freshTypeUnis)
       fresh . freshTypeUnis .= xs

@@ -22,15 +22,15 @@ import qualified Data.Map.Strict     as Map
 import qualified Data.Set            as Set
 
 
-run :: IsTerm a => Annotated Parse a -> KindM (Annotated KindCheck a)
+run :: IsTerm a => Annotated Bare a -> KindM (Annotated Kinded a)
 run term = do
   term <- generate term
-  lift $ display KindCheck "annotated term" term `ifFlag` debug
+  lift $ display "annotated term" term `ifFlag` debug
   requirements' <- use (kindSolveLocal . requirements)
-  lift $ display KindCheck "requirements" (separate "\n" (nub . sort $ Set.toList requirements')) `ifFlag` debug
+  lift $ display "requirements" (separate "\n" (nub . sort $ Set.toList requirements')) `ifFlag` debug
   return term
 
-generate :: IsTerm a => Annotated Parse a -> KindM (Annotated KindCheck a)
+generate :: IsTerm a => Annotated Bare a -> KindM (Annotated Kinded a)
 generate term = ($ term) $ case typeof (view value term) of
   BindT           -> auto
   DataConT        -> generateDataCon
@@ -46,17 +46,17 @@ generate term = ($ term) $ case typeof (view value term) of
   TypePatT        -> generateTypePat
   ty              -> error (show ty)
   where
-    auto :: (IsTerm a, Annotation Parse a ~ Annotation KindCheck a) => Annotated Parse a -> KindM (Annotated KindCheck a)
+    auto :: (IsTerm a, Annotation Bare a ~ Annotation Kinded a) => Annotated Bare a -> KindM (Annotated Kinded a)
     auto = value (recurseTerm generate)
 
-introCon :: Maybe Source -> Name -> Annotated KindCheck Kind -> KindM ()
+introCon :: Maybe Source -> Name -> Annotated Kinded Kind -> KindM ()
 introCon src name kind = do
   entry <- lift $ (checkState . kindState . typeConEnv) `uses` Map.lookup name
   case entry of
-    Just _ -> lift $ throwAt KindCheck src $ "type " <> pretty name <> " redeclared"
+    Just _ -> lift $ throwAt src $ "type " <> pretty name <> " redeclared"
     _      -> lift $ checkState . kindState . typeConEnv %= Map.insert name kind
 
-introVar :: Maybe Source -> Flavor -> Name -> Annotated KindCheck Kind -> KindM Name
+introVar :: Maybe Source -> Flavor -> Name -> Annotated Kinded Kind -> KindM Name
 introVar src flavor name kind = do
   rename <- lift $ freshVar name
   typeVarRenameLocal %= Map.insert name rename
@@ -64,14 +64,14 @@ introVar src flavor name kind = do
   typeVarEnvLocal %= Map.insert rename (flavor, kind)
   return rename
 
-lookupCon :: Maybe Source -> Name -> KindM (Annotated KindCheck Kind)
+lookupCon :: Maybe Source -> Name -> KindM (Annotated Kinded Kind)
 lookupCon src name = do
   entry <- lift $ (checkState . kindState . typeConEnv) `uses` Map.lookup name
   case entry of
     Just kind -> return kind
-    Nothing   -> lift $ throwAt KindCheck src $ "type " <> pretty name <> " is not in scope"
+    Nothing   -> lift $ throwAt src $ "type " <> pretty name <> " is not in scope"
 
-lookupVar :: Maybe Source -> Flavor -> Name -> KindM (Name, Annotated KindCheck Kind)
+lookupVar :: Maybe Source -> Flavor -> Name -> KindM (Name, Annotated Kinded Kind)
 lookupVar src flavor name = do
   entry <- (typeVarRenameLocal) `uses` Map.lookup name
   let rename = case entry of { Just rename -> rename; Nothing -> name }
@@ -79,23 +79,23 @@ lookupVar src flavor name = do
   case entry of
     Just (flavor', kind)
       | flavor == flavor' -> return (rename, kind)
-      | otherwise         -> lift $ throwAt KindCheck src $ "type variable " <> pretty (var flavor) <> " is bound as " <> pretty (var flavor')
-    Nothing -> lift $ throwAt KindCheck src $ "type variable " <> pretty name <> " is not in scope"
+      | otherwise         -> lift $ throwAt src $ "type variable " <> pretty (var flavor) <> " is bound as " <> pretty (var flavor')
+    Nothing -> lift $ throwAt src $ "type variable " <> pretty name <> " is not in scope"
   where
-    var flavor = unsourced (TypeVar flavor name) :: Annotated Parse Type
+    var flavor = unsourced (TypeVar flavor name) :: Annotated Bare Type
 
 checkDistinct :: Maybe Source -> [Annotated s TypePat] -> KindM ()
 checkDistinct src typePats = do
   let names = map (\(_ :< TypePatVar _ name) -> name) typePats
-  unless (isDistinct names) $ lift $ throwAt KindCheck src ("type variables are not distinct" :: String)
+  unless (isDistinct names) $ lift $ throwAt src ("type variables are not distinct" :: String)
 
 scope :: KindM a -> KindM a
 scope = save typeVarRenameLocal
 
-require :: Annotated KindCheck (Requirement KindConstraint) -> KindM ()
+require :: Annotated Kinded (Requirement KindConstraint) -> KindM ()
 require requirement = kindSolveLocal . requirements %= Set.insert requirement
 
-generateType :: Annotated Parse Type -> KindM (Annotated KindCheck Type)
+generateType :: Annotated Bare Type -> KindM (Annotated Kinded Type)
 generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> case ty of
 
     TypeApply ty1 ty2 -> do
@@ -133,11 +133,11 @@ generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> cas
     TypeSetOp tys -> do
       tys <- traverse generateType (Set.toList tys)
       let
-        checkRefOrView :: Annotated KindCheck Type -> KindM ()
+        checkRefOrView :: Annotated Kinded Type -> KindM ()
         checkRefOrView ty = case view value (view annotation ty) of
           KindRef  -> return ()
           KindView -> return ()
-          _        -> lift $ throwAt KindCheck (view source ty) $ "type " <> written ty <> " is in a type operator set but is not a type operator"
+          _        -> lift $ throwAt (view source ty) $ "type " <> written ty <> " is in a type operator set but is not a type operator"
       traverse checkRefOrView tys
       let
         isRef = all (\op -> case view value (view annotation op) of { KindRef -> True; KindView -> False }) tys
@@ -156,7 +156,7 @@ generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> cas
 
 
 -- TODO tidy this one up
-generateTypePat :: Annotated Parse TypePat -> KindM (Annotated KindCheck TypePat)
+generateTypePat :: Annotated Bare TypePat -> KindM (Annotated Kinded TypePat)
 generateTypePat typePat@((src, _) :< TypePatVar f var) = case f of
 
   Plain -> do
@@ -186,14 +186,14 @@ generateTypePat typePat@((src, _) :< TypePatVar f var) = case f of
     return typePat
 
 
-generateDataCon :: Annotated Parse DataCon -> KindM (Annotated KindCheck DataCon)
+generateDataCon :: Annotated Bare DataCon -> KindM (Annotated Kinded DataCon)
 generateDataCon (a@(src, _) :< DataCon name arg) = do
   arg <- traverse generate arg
   forM_ arg $ \arg -> require $ (src, KindReasonType arg) :< Requirement (unsourced (KindIsEq (view annotation arg) (unsourced KindType))) -- TODO should just match kind of data type?
   return (a :< DataCon name arg)
 
 
-generateDecl :: Annotated Parse Decl -> KindM (Annotated KindCheck Decl)
+generateDecl :: Annotated Bare Decl -> KindM (Annotated Kinded Decl)
 generateDecl (a :< decl) = (a :<) <$> case decl of
 
   DeclRec decls -> do
@@ -201,16 +201,16 @@ generateDecl (a :< decl) = (a :<) <$> case decl of
     decls <- series actions
     let
       names = Set.fromList [ name | (_ :< DeclRecType (_ :< DeclTypeData _ name _ _)) <- decls ]
-      con :: Annotated KindCheck Type -> Set.Set Name
+      con :: Annotated Kinded Type -> Set.Set Name
       con (_ :< ty) = case ty of { TypeCon name -> Set.singleton name; _ -> Set.empty }
       refs alts = Set.toList (names `Set.intersection` foldMap (extract (embedMonoid con)) alts)
       sccs = stronglyConnComp [ ((src, name), name, refs alts) | (_ :< DeclRecType ((src, _) :< DeclTypeData _ name _ alts)) <- decls ]
-    lift $ series [ throwAt KindCheck src ("type " <> pretty name <> " is not recursive") | AcyclicSCC (src, name) <- sccs ]
+    lift $ series [ throwAt src ("type " <> pretty name <> " is not recursive") | AcyclicSCC (src, name) <- sccs ]
     storeGroup [ declType | (_ :< DeclRecType declType) <- decls ]
     return (DeclRec decls)
      where
       declTypeName (_ :< DeclTypeData _ name _ _) = name
-      preDeclare :: Annotated Parse DeclRec -> KindM (KindM (Annotated KindCheck DeclRec))
+      preDeclare :: Annotated Bare DeclRec -> KindM (KindM (Annotated Kinded DeclRec))
       preDeclare (a@(src, _) :< decl) = case decl of
         DeclRecTerm declTerm -> return $ (\declTerm -> a :< DeclRecTerm declTerm) <$> generateDeclTerm declTerm
         DeclRecType declType -> do { kind <- lift freshKindUni; introCon src (declTypeName declType) kind; return ((\declType -> a :< DeclRecType declType) <$> generateDeclType' (Just kind) declType) }
@@ -225,7 +225,7 @@ generateDecl (a :< decl) = (a :<) <$> case decl of
 
 -- | Records how each data type in a group (a data type, or those of a rec block) stores its parameters, and rejects an
 -- unboxed data type whose layout would be infinite.
-storeGroup :: [Annotated KindCheck DeclType] -> KindM ()
+storeGroup :: [Annotated Kinded DeclType] -> KindM ()
 storeGroup decls = do
   env <- lift $ use (checkState . kindState . storageEnv)
   let
@@ -236,7 +236,7 @@ storeGroup decls = do
 
     -- The names (parameters, and unboxed data types of the group) a value of the type holds inline, given the contents
     -- of the group's unboxed data types.
-    inline :: Map.Map Name (Set.Set Name) -> Annotated KindCheck Type -> Set.Set Name
+    inline :: Map.Map Name (Set.Set Name) -> Annotated Kinded Type -> Set.Set Name
     inline contents ty = case view value ty of
       TypeVar _ name  -> Set.singleton name
       TypePair a b    -> inline contents a <> inline contents b
@@ -266,14 +266,14 @@ storeGroup decls = do
     contents = fixpoint (Map.map (const Set.empty) groupParams)
 
     storage = Map.fromList [ (name, [ if param `Set.member` (contents Map.! name) then Inline else Indirect | param <- params ]) | (_, name, params, _) <- unboxed ]
-  lift $ series [ throwAt KindCheck src ("recursive datatype " <> pretty name <> " can not be unboxed") | (src, name, _, _) <- unboxed, name `Set.member` (contents Map.! name) ]
+  lift $ series [ throwAt src ("recursive datatype " <> pretty name <> " can not be unboxed") | (src, name, _, _) <- unboxed, name `Set.member` (contents Map.! name) ]
   lift $ checkState . kindState . storageEnv %= Map.union (storage `Map.union` boxed)
 
 
-generateDeclType :: Annotated Parse DeclType -> KindM (Annotated KindCheck DeclType)
+generateDeclType :: Annotated Bare DeclType -> KindM (Annotated Kinded DeclType)
 generateDeclType = generateDeclType' Nothing
 
-generateDeclType' :: Maybe (Annotated KindCheck Kind) -> Annotated Parse DeclType -> KindM (Annotated KindCheck DeclType)
+generateDeclType' :: Maybe (Annotated Kinded Kind) -> Annotated Bare DeclType -> KindM (Annotated Kinded DeclType)
 generateDeclType' forwardKind ((src, _) :< ty) = case ty of
 
   DeclTypeData mode name args alts -> do
@@ -289,20 +289,20 @@ generateDeclType' forwardKind ((src, _) :< ty) = case ty of
         introCon src name kind
         return kind
     let
-      mkKind :: [Annotated KindCheck TypePat] -> Annotated KindCheck Kind
+      mkKind :: [Annotated Kinded TypePat] -> Annotated Kinded Kind
       mkKind args = case args of
         []         -> unsourced KindType
         (arg:args) -> unsourced (KindFn (view annotation arg) (mkKind args))
     require $ (src, KindReasonData name args) :< Requirement (unsourced (kind `KindIsEq` mkKind args))
     let
-      deduce :: (Annotated TypeCheck Type -> Annotated TypeCheck TypeConstraint) -> [Annotated TypeCheck Type] -> (InstanceOrigin, Instance)
+      deduce :: (Annotated Typed Type -> Annotated Typed TypeConstraint) -> [Annotated Typed Type] -> (InstanceOrigin, Instance)
       -- FIXME: remove cast
       deduce mkConstraint args' = (Trivial, IsInstanceOnlyIf [ mkConstraint (sub (embedSub f) (cast conType)) | (_ :< DataCon _ (Just conType)) <- alts ]) where
         f (_ :< ty) = case ty of
           TypeVar _  n -> n `lookup` specializedVars
           _            -> Nothing
         specializedVars = zip (map (\(a :< TypePatVar _ n) -> n) args) args'
-        cast :: forall a. IsTerm a => Annotated KindCheck a -> Annotated TypeCheck a
+        cast :: forall a. IsTerm a => Annotated Kinded a -> Annotated Typed a
         cast ((src, _) :< term) = case termT :: TermT a of
           TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
 
@@ -323,7 +323,7 @@ generateDeclType' forwardKind ((src, _) :< ty) = case ty of
 
 
 
-generateDeclTerm :: Annotated Parse DeclTerm -> KindM (Annotated KindCheck DeclTerm)
+generateDeclTerm :: Annotated Bare DeclTerm -> KindM (Annotated Kinded DeclTerm)
 generateDeclTerm (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl of
 
   DeclTermVar name (Just sig@((src, _) :< qTy@(Poly vs _ _))) exp -> scope $ do
@@ -335,7 +335,7 @@ generateDeclTerm (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl of
   _ -> recurseTerm generate decl
 
 
-generateQType :: Annotated Parse QType -> KindM (Annotated KindCheck QType)
+generateQType :: Annotated Bare QType -> KindM (Annotated Kinded QType)
 generateQType (a@(src, _) :< qTy) = ((src, ()) :<) <$> case qTy of
 
   Poly vs _ _ -> checkDistinct src vs >> (scope $ recurseTerm generate qTy)

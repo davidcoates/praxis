@@ -12,8 +12,8 @@ import           Term
 import           Token
 
 
-run :: IsTerm a => [Sourced Token] -> Praxis (Annotated Initial a)
+run :: IsTerm a => [Sourced Token] -> Praxis (Annotated Bare a)
 run tokens = do
   term <- parse tokens
-  display Parse "parsed term" term `ifFlag` debug
+  display "parsed term" term `ifFlag` debug
   return term

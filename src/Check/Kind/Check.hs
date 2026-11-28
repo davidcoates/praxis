@@ -12,8 +12,9 @@ import           Praxis
 import           Stage
 import           Term
 
-run :: IsTerm a => Annotated Parse a -> Praxis (Annotated KindCheck a)
+run :: IsTerm a => Annotated Bare a -> Praxis (Annotated Kinded a)
 run term = do
+  context .= "kind check"
   (term, _) <- runStateT (Generate.run term >>= Solve.run) emptyKindLocal
-  display KindCheck "checked term" term `ifFlag` debug
+  display "checked term" term `ifFlag` debug
   return term

@@ -36,6 +36,9 @@ dependencies:
 - filepath
 - bytestring
 
+ghc-options:
+- -Wincomplete-patterns
+
 library:
   source-dirs: src
   language: GHC2024

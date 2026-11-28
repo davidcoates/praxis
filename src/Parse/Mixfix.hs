@@ -62,7 +62,7 @@ run :: Maybe Source -> Parser (Annotated Bare Exp) -> Toks -> Praxis (Annotated 
 run src exp ts = case runParser (exp <* eof) ts of
   Result [] (t:_)                -> throwAt (view source t) ("unexpected " <> pretty t)
   Result [] []                   -> throwAt ((\s -> s { start = end s }) <$> src) ("unexpected end of expression" :: String)
-  Result [(a, [])] _             -> return a
+  Result [(a, _)] _              -> return a
   Result ((a, _) : (b, _) : _) _ -> throwAt src ("ambiguous expression, could be " <> pretty a <> " or " <> pretty b)
 
 -- The transitive closure of a precedence graph
@@ -100,12 +100,10 @@ mixfix definitions nodes precedence = exp where
     (foldLeft <$> higher n <*> some (left n))
 
   foldRight :: [Annotated Bare Exp -> Annotated Bare Exp] -> Annotated Bare Exp -> Annotated Bare Exp
-  foldRight [f] e    = f e
-  foldRight (f:fs) e = f (foldRight fs e)
+  foldRight fs e = foldr ($) e fs
 
   foldLeft :: Annotated Bare Exp -> [Annotated Bare Exp -> Annotated Bare Exp] -> Annotated Bare Exp
-  foldLeft e [f]    = f e
-  foldLeft e (f:fs) = foldLeft (f e) fs
+  foldLeft = foldl (\e f -> f e)
 
   right :: Vertex -> Parser (Annotated Bare Exp -> Annotated Bare Exp)
   right n =

@@ -40,6 +40,7 @@ eval ty name term = do
   case (ty, lower) of
     (ProgramT, prog)    -> Eval.run prog
     (ExpT, (prog, exp)) -> Eval.run prog >> Eval.run exp
+    _                   -> error "Util.eval: unexpected term type"
 
 -- Helpers for tests
 

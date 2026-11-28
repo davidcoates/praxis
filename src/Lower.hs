@@ -35,3 +35,4 @@ run term = do
       prog        <- Linearize.run prog
       exp         <- Linearize.runExp exp
       return (prog, exp)
+    _ -> error "Lower.run: unexpected term type"

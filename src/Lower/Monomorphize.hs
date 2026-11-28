@@ -185,6 +185,7 @@ specializeDeclTerm monoName subst (_ :< DeclTermVar _ qTy bodyExp) = do
     Mono ty     -> return (unsourced (Mono ty))
   monoBody <- applySubst subst bodyExp >>= monomorphizeExp
   return (unsourced (DeclTerm (unsourced (DeclTermVar monoName monoTy monoBody))))
+specializeDeclTerm _ _ (_ :< DeclTermSugar _) = error "sugar survived desugaring"
 
 -- | Look up or create the monomorphic name for a specialization of a polymorphic data type.
 specializeDataType :: Name -> Substitution Typed -> MonoM Name

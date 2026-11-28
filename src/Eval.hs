@@ -48,6 +48,7 @@ eval :: IsTerm a => Annotated a -> Praxis (Evaluation a)
 eval term = ($ term) $ case typeof (view value term) of
   ProgramT -> evalProgram
   ExpT     -> evalExp
+  _        -> error "Eval.eval: unexpected term type"
 
 evalProgram :: Annotated Program -> Praxis ()
 evalProgram (_ :< Program decls) = traverse evalDecl decls >> return ()
@@ -78,6 +79,8 @@ evalDecl (_ :< decl) = case decl of
       traverse evalExp exps
     return ()
 
+  DeclSugar _ -> error "sugar survived desugaring"
+
   DeclTerm decl -> evalDeclTerm decl
 
   DeclType _ -> return ()
@@ -89,6 +92,8 @@ evalDeclTerm (_ :< decl) = case decl of
   DeclTermVar name _ exp -> do
     value <- evalExp exp
     (evalState . valueEnv) %= Map.insert name value
+
+  DeclTermSugar _ -> error "sugar survived desugaring"
 
 
 lookupValue :: Maybe Source -> Name -> Praxis Value
@@ -156,6 +161,12 @@ evalExp ((src, ty) :< exp) = case exp of
   Sig exp _ -> evalExp exp
 
 
+  SpecializeCon _ _ -> error "specialization survived lowering"
+
+  SpecializeVar _ _ -> error "specialization survived lowering"
+
+  Sugar _ -> error "sugar survived desugaring"
+
   Switch alts -> evalSwitch src alts
 
   Term.Unit -> return Value.Unit
@@ -205,10 +216,8 @@ evalInbuilt inbuilt tys = return $ case inbuilt of
 evalSwitch :: Maybe Source -> [(Annotated Exp, Annotated Exp)] -> Praxis Value
 evalSwitch src [] = throwAt src ("inexhaustive switch" :: String)
 evalSwitch src ((condExp,bodyExp):alts) = do
-  cond <- evalExp condExp
-  case cond of
-    Value.Bool True  -> evalExp bodyExp
-    Value.Bool False -> evalSwitch src alts
+  Value.Bool cond <- evalExp condExp
+  if cond then evalExp bodyExp else evalSwitch src alts
 
 evalCase :: Maybe Source -> Value -> [(Annotated Pat, Annotated Exp)] -> Praxis Value
 evalCase src val [] = throwAt src ("no matching pattern for value " <> pretty (show val))
@@ -238,7 +247,7 @@ tryMatch val ((_, t) :< pat) = case pat of
   PatData name pat | Value.Data name' val <- val
     -> if name /= name' then Nothing else case (pat, val) of
       (Just pat, Just val) -> tryMatch val pat
-      (Nothing, Nothing)   -> Just (return ())
+      _                    -> Just (return ())
 
   PatHole
     -> Just (return ())

@@ -51,6 +51,7 @@ integerToValue n = case nameString n of
   "U32"   -> U32   . fromInteger
   "U64"   -> U64   . fromInteger
   "USize" -> USize . fromInteger
+  s       -> error ("integerToValue: " ++ s ++ " is not an integer type")
 
 valueToInteger :: Value -> Integer
 valueToInteger v = case v of
@@ -64,6 +65,7 @@ valueToInteger v = case v of
   U32   v -> toInteger v
   U64   v -> toInteger v
   USize v -> toInteger v
+  _       -> error "valueToInteger: not an integer"
 
 lenArray :: Array -> Praxis USize
 lenArray a = liftIOUnsafe (fromIntegral . ArrayIO.rangeSize <$> ArrayIO.getBounds a)

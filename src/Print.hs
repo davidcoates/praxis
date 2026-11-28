@@ -53,7 +53,7 @@ layout ts = layout' (-1) Colored.Nil ts where
 
     Layout t : ts ->
       let
-        depth' = case t of { '{' -> depth + 1 ; ';' -> depth ; '}' -> depth - 1 }
+        depth' = case t of { '{' -> depth + 1 ; ';' -> depth ; '}' -> depth - 1 ; c -> error ("layout: unexpected layout token " ++ [c]) }
       in
         -- Note: Here we suppress newline for the top-level block start (the first token for programs)
         layout' depth' ((if depth == (-1) then "" else "\n") <> Colored.Value (indent depth')) ts

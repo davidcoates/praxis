@@ -140,7 +140,7 @@ generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> cas
           _        -> lift $ throwAt (view source ty) $ "type " <> written ty <> " is in a type operator set but is not a type operator"
       traverse checkRefOrView tys
       let
-        isRef = all (\op -> case view value (view annotation op) of { KindRef -> True; KindView -> False }) tys
+        isRef = all (\op -> view value (view annotation op) == KindRef) tys
       return (unsourced (if isRef then KindRef else KindView) :< TypeSetOp (Set.fromList tys))
 
     TypePair ty1 ty2 -> do
@@ -153,6 +153,10 @@ generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> cas
     TypeVar flavor var -> do
       (var, kind) <- lookupVar src flavor var
       return (kind :< TypeVar flavor var)
+
+    TypeRef _ -> error "reference label before kind checking"
+
+    TypeUni _ _ -> error "type unknown before kind checking"
 
 
 -- TODO tidy this one up
@@ -210,6 +214,7 @@ generateDecl (a :< decl) = (a :<) <$> case decl of
     return (DeclRec decls)
      where
       declTypeName (_ :< DeclTypeData _ name _ _) = name
+      declTypeName (_ :< DeclTypeDataSugar _ _ _ _) = error "sugar survived desugaring"
       preDeclare :: Annotated Bare DeclRec -> KindM (KindM (Annotated Kinded DeclRec))
       preDeclare (a@(src, _) :< decl) = case decl of
         DeclRecTerm declTerm -> return $ (\declTerm -> a :< DeclRecTerm declTerm) <$> generateDeclTerm declTerm
@@ -276,6 +281,8 @@ generateDeclType = generateDeclType' Nothing
 generateDeclType' :: Maybe (Annotated Kinded Kind) -> Annotated Bare DeclType -> KindM (Annotated Kinded DeclType)
 generateDeclType' forwardKind ((src, _) :< ty) = case ty of
 
+  DeclTypeDataSugar _ _ _ _ -> error "sugar survived desugaring"
+
   DeclTypeData mode name args alts -> do
     (args, alts) <- scope $ do
         checkDistinct src args
@@ -305,6 +312,7 @@ generateDeclType' forwardKind ((src, _) :< ty) = case ty of
         cast :: forall a. IsTerm a => Annotated Kinded a -> Annotated Typed a
         cast ((src, _) :< term) = case termT :: TermT a of
           TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
+          _     -> error "cast: unexpected term"
 
       instances = case mode of
         DataUnboxed -> Map.fromList

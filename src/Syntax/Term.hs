@@ -155,7 +155,9 @@ definePrisms ''Requirement
 syntax :: (SyntaxT f s, IsTerm a) => TermT a -> f (a s)
 syntax = \case
   -- | Operators
+  OpT             -> op
   OpRulesT        -> opRules
+  PrecT           -> prec
   -- | T0
   BindT           -> bind
   DataConT        -> dataCon
@@ -214,8 +216,8 @@ foldWithSep' fold unfold wrap p s =
   f (a, ps) = view value (fold a ps)
   g :: (a s) -> Maybe (Annotation s a, [Annotated s a])
   g x = case unfold x of
-    Nothing     -> Nothing
-    Just (x:xs) -> Just (undefined, x : xs)
+    Nothing -> Nothing
+    Just xs -> Just (undefined, xs)
 
 rightWithSep :: forall f a s. (SyntaxT f s, IsTerm a) => Prism (a s) (Annotated s a, Annotated s a) -> f (a s) -> f () -> f (a s)
 rightWithSep _P = rightWithSep' _P id
@@ -223,8 +225,7 @@ rightWithSep _P = rightWithSep' _P id
 -- | As 'rightWithSep', with a transformation applied to each (annotated) operand.
 rightWithSep' :: forall f a s. (SyntaxT f s, IsTerm a) => Prism (a s) (Annotated s a, Annotated s a) -> (f (Annotated s a) -> f (Annotated s a)) -> f (a s) -> f () -> f (a s)
 rightWithSep' _P wrap p s = foldWithSep' fold unfold wrap p s where
-  fold _ [x]    = x
-  fold a (x:xs) = let y = fold a xs in (view source x <> view source y, a) :< construct _P (x, y)
+  fold a = foldr1 (\x y -> (view source x <> view source y, a) :< construct _P (x, y))
   unfold  x = case destruct _P x of
     Just (x, y) -> Just (x : unfold' y)
     Nothing     -> Nothing
@@ -234,8 +235,7 @@ rightWithSep' _P wrap p s = foldWithSep' fold unfold wrap p s where
 
 leftWithSep :: forall f a s. (SyntaxT f s, IsTerm a) => Prism (a s) (Annotated s a, Annotated s a) -> f (a s) -> f () -> f (a s)
 leftWithSep _P p s = foldWithSep fold unfold p s where
-  fold _ [x]      = x
-  fold a (x:y:ys) = fold a ((view source x <> view source y, a) :< construct _P (x, y) : ys)
+  fold a = foldl1 (\x y -> (view source x <> view source y, a) :< construct _P (x, y))
   unfold x = case destruct _P x of
     Just (x, y) -> Just (unfold' x ++ [y])
     Nothing     -> Nothing
@@ -247,10 +247,12 @@ leftWithSep _P p s = foldWithSep fold unfold p s where
 foldType :: forall f s. (SyntaxT f s) => f (Type s) -> f (Type s)
 foldType ty = foldWithSep fold unfold ty (pure ()) where
   fold :: Annotation s Type -> [Annotated s Type] -> Annotated s Type
+  fold _ [] = error "foldType: no types"
   fold _ [x] = x
   fold a (x:xs)
     | isTypeOp x = let y = fold a xs in (view source x <> view source y, a) :< TypeApplyOp x y
     | otherwise = foldLeft a (x:xs)
+  foldLeft _ [] = error "foldType: no types"
   foldLeft _ [x] = x
   foldLeft a (x:y:ys) = fold a ((view source x <> view source y, a) :< TypeApply x y : ys)
   unfold x = case x of

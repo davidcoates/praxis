@@ -51,7 +51,6 @@ module Common
   , MonadTrans(..)
   , when
   , unless
-  , just
 
   , (<&>)
 
@@ -137,9 +136,6 @@ instance Functor f => Functor (PairT f b) where
 
 foldMapA :: (Foldable t, Applicative f, Monoid m) => (a -> f m) -> t a -> f m
 foldMapA f = foldr (liftA2 mappend . f) (pure mempty)
-
-just :: Functor f => (a -> f b) -> Maybe a -> f (Maybe b)
-just f (Just x) = Just <$> f x
 
 save :: MonadState s m => Lens' s a -> m b -> m b
 save l c = do

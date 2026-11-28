@@ -229,6 +229,7 @@ generateDecl (a@(src, _) :< decl) = (a :<) <$> case decl of
         DeclRecType declType -> do
            -- FIXME: should pre-declare the constructors ?
           return (DeclRecType <$> generateDeclType declType)
+        DeclRecTerm (_ :< DeclTermSugar _) -> error "sugar survived desugaring"
 
   DeclTerm declTerm -> do
     declTerm' <- generateDeclTerm declTerm
@@ -241,6 +242,8 @@ generateDecl (a@(src, _) :< decl) = (a :<) <$> case decl of
 
 generateDeclType :: Annotated Kinded DeclType -> TypeM (Annotated Typed DeclType)
 generateDeclType (a@(src, kind) :< ty) = ((src, ()) :<) <$> case ty of
+
+  DeclTypeDataSugar _ _ _ _ -> error "sugar survived desugaring"
 
   DeclTypeData mode name typePats alts -> do
     typePats <- traverse generate typePats
@@ -274,6 +277,8 @@ generateDeclTerm = generateDeclTerm' Nothing
 generateDeclTerm' :: Maybe (Annotated Typed QType) -> Annotated Kinded DeclTerm -> TypeM (Annotated Typed DeclTerm)
 generateDeclTerm' forwardTy (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl of
 
+  DeclTermSugar _ -> error "sugar survived desugaring"
+
   DeclTermVar name sig exp -> do
       sig <- traverse generate sig
       case sig of
@@ -287,6 +292,7 @@ generateDeclTerm' forwardTy (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl 
             Nothing             -> do
               rename <- introVar src name (mono (view annotation exp))
               return $ DeclTermVar rename Nothing exp
+            Just (_ :< Poly _ _ _) -> error "generateDeclTerm: polymorphic forward type without a signature"
 
         Just sig'@(_ :< Mono ty) -> do
           exp <- generateExp exp
@@ -466,10 +472,21 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
     exp <- generateExp exp
     return (view annotation exp :< Where exp decls)
 
+  Closure _ _ -> error "closure before type checking"
+
+  Inbuilt _ _ -> error "inbuilt before type checking"
+
+  SpecializeCon _ _ -> error "specialization before type checking"
+
+  SpecializeVar _ _ -> error "specialization before type checking"
+
+  Sugar _ -> error "sugar survived desugaring"
+
 
 equals :: (IsTerm a, Annotation Typed a ~ Annotated Typed Type) => [Annotated Typed a] -> TypeReason -> TypeM (Annotated Typed Type)
 equals exps = equals' $ map (\((src, ty) :< _) -> (src, ty)) exps where
   equals' :: [(Maybe Source, Annotated Typed Type)] -> TypeReason -> TypeM (Annotated Typed Type)
+  equals' [] _ = error "equals: no types"
   equals' ((_, ty):tys) reason = requires [ (src, reason) :< Requirement (unsourced (TypeIsEq ty ty')) | (src, ty') <- tys ] >> return ty
 
 generateBind :: Annotated Kinded Bind -> TypeM (Annotated Typed Bind)

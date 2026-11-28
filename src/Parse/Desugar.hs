@@ -115,6 +115,7 @@ desugarExp (a@(src, _) :< exp) = case exp of
 
     Do stmts -> desugarStmts stmts where
       desugarStmts :: [Annotated Bare Stmt] -> Praxis (Annotated Bare Exp)
+      desugarStmts [] = error "desugarStmts: empty do block"
       desugarStmts [stmt]
         | (_ :< StmtExp exp)   <- stmt = desugarExp exp
         | (_ :< StmtBind bind) <- stmt = throwAt (view source stmt) ("do block must end in an expression" :: String)
@@ -241,6 +242,8 @@ expIsFunction (_ :< exp) = case exp of
 desugarDeclTerm :: Bool -> Bool -> Annotated Bare DeclTerm -> Praxis (Annotated Bare DeclTerm)
 desugarDeclTerm top recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
 
+  DeclTermVar _ _ _ -> error "DeclTermVar before desugaring"
+
   DeclTermSugar sugar -> case sugar of
 
     DeclTermDef name args exp -> do
@@ -258,6 +261,8 @@ desugarDeclTerm top recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
 
 desugarDeclType :: Bool -> Annotated Bare DeclType -> Praxis (Annotated Bare DeclType)
 desugarDeclType recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
+
+  DeclTypeData _ _ _ _ -> error "DeclTypeData before desugaring"
 
   DeclTypeDataSugar optMode name args alts -> do
     args <- traverse desugar args

@@ -112,6 +112,9 @@ solve state reduce term = do
       (goals, reduction) <- reduceGoals state (reduce disambiguate) goals
       case reduction of
 
+        TreeContradiction _
+          -> error "solve: reduceGoals returned a contradiction"
+
         TreeProgress
           -> solve' False (term, goals)
 
@@ -135,6 +138,7 @@ solve state reduce term = do
                     let crumbs = crumbs1 ++ [ crumb | crumb <- crumbs2, not (crumb `elem` crumbs1) ]
                     return $ Goal crumbs tree
                   else return (Goal crumbs1 tree)
+              rewriteGoal (Goal _ (Assume _ _)) = error "solve: assumption at the root of a goal"
 
             term <- rewrite term
             goals <- traverse rewriteGoal goals
@@ -146,6 +150,7 @@ solve state reduce term = do
           | otherwise    -> solve' True (term, goals)
 
 printCrumbs :: Pretty (Annotation s (Requirement (Constraint s))) => StageT s -> Crumbs s -> Colored String
+printCrumbs _ [] = Colored.Nil
 printCrumbs _ (crumb:crumbs) = primary <> printCrumb crumb <> (if null crumbs then Colored.Nil else secondary <> separate "\n  | - " (map printCrumb crumbs)) where
   primary = "\n  | " <> pretty (Colored.Style Colored.Bold ("primary cause: " :: Colored String))
   secondary = "\n  | " <> (if length crumbs > 1 then "secondary causes:\n  | - " else "secondary cause: ")
@@ -190,8 +195,10 @@ reduceGoals state reduce = \case
         return (goal ++ goals, r2)
     where
       printTrace :: [Annotated s c] -> Colored String
-      printTrace (c:cs) = "unable to satisfy: "  <> pretty (last (c:cs)) <> derived <> printCrumbs (stageT :: StageT s) crumbs where
-        derived = if null cs then Colored.Nil else "\n  | derived from: " <> pretty c
+      printTrace trace = "unable to satisfy: "  <> pretty (last trace) <> derived <> printCrumbs (stageT :: StageT s) crumbs where
+        derived = case trace of
+          c : _ : _ -> "\n  | derived from: " <> pretty c
+          _         -> Colored.Nil
 
 
 reduceTree :: forall s c m st.
@@ -246,18 +253,16 @@ reduceTree state reduce tree = case tree of
           return (tree, r2)
   where
     combine :: ([Tree s], TreeReduction m s) -> Tree s -> m ([Tree s], TreeReduction m s)
-    combine (subtrees, r1) subtree = do
-      let abort = case r1 of { TreeContradiction _ -> True; TreeSolved _ _ -> True; _ -> False }
-      if abort
-        then return (subtree : subtrees, r1)
-        else do
-          (subtree, r2) <- reduceTree state reduce subtree
+    combine (subtrees, r1) subtree = case r1 of
+      TreeContradiction _ -> return (subtree : subtrees, r1)
+      TreeSolved _ _      -> return (subtree : subtrees, r1)
+      TreeSkip            -> reduceNext id
+      TreeProgress        -> reduceNext noskip
+      where
+        reduceNext f = do
+          (subtree', r2) <- reduceTree state reduce subtree
           let
-            r3 = case r1 of
-              TreeSkip     -> r2
-              TreeProgress -> noskip r2
-          let
-            subtrees' = case subtree of
-              Nothing      -> subtrees
-              Just subtree -> subtree : subtrees
-          return (subtrees', r3)
+            subtrees' = case subtree' of
+              Nothing       -> subtrees
+              Just subtree' -> subtree' : subtrees
+          return (subtrees', f r2)

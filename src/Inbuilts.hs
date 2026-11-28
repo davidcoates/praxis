@@ -34,6 +34,7 @@ kind s = cast $ runInternal (Parse.run "<inbuilt>" s) where
   cast :: forall a. IsTerm a => Annotated Bare a -> Annotated Kinded a
   cast ((src, _) :< term) = case termT :: TermT a of
     KindT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
+    _     -> error "cast: unexpected term"
 
 initialTypeConEnv :: TypeConEnv
 initialTypeConEnv = Map.fromList
@@ -178,6 +179,7 @@ mono s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeC
   cast :: forall a. IsTerm a => Annotated Bare a -> Annotated Typed a
   cast ((src, _) :< term) = case termT :: TermT a of
     TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
+    _     -> error "cast: unexpected term"
 
 poly :: String -> Annotated Typed QType
 poly s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeConEnv >> Parse.run "<inbuilt>" s) where
@@ -187,6 +189,7 @@ poly s = cast $ runInternal (checkState . kindState . typeConEnv .= initialTypeC
     QTypeT          -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
     TypePatT        -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
     TypeConstraintT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
+    _               -> error "cast: unexpected term"
 
 runWithPrelude :: Praxis a -> IO (Either String a)
 runWithPrelude c = runPraxis (importPrelude >> c) where

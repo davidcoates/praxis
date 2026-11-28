@@ -93,19 +93,17 @@ prefix :: Syntax f => f a -> (Prism d (a, b), f b) -> (Prism d (a, c), f c) -> f
 prefix a (l, b) (r, c) = Prism f g <$> a <*> (_Left <$> b <|> _Right <$> c) where
   f (a, Left b)  = construct l (a, b)
   f (a, Right c) = construct r (a, c)
-  g d = case (destruct l d, destruct r d) of
-    (Just (a, x), Nothing) -> Just (a, Left x)
-    (Nothing, Just (a, x)) -> Just (a, Right x)
-    (Nothing, Nothing)     -> Nothing
+  g d = case destruct l d of
+    Just (a, x) -> Just (a, Left x)
+    Nothing     -> fmap (\(a, x) -> (a, Right x)) (destruct r d)
 
 prefix' :: Syntax f => f a -> (Prism d (a, b), f b) -> Prism d a -> f d
 prefix' a (l, b) r = Prism f g <$> a <*> (_Just <$> b <|> _Nothing <$> pure ()) where
   f (a, Just b)  = construct l (a, b)
   f (a, Nothing) = construct r a
-  g d = case (destruct l d, destruct r d) of
-    (Just (a, b), Nothing) -> Just (a, Just b)
-    (Nothing, Just a)      -> Just (a, Nothing)
-    (Nothing, Nothing)     -> Nothing
+  g d = case destruct l d of
+    Just (a, b) -> Just (a, Just b)
+    Nothing     -> fmap (\a -> (a, Nothing)) (destruct r d)
 
 swap :: Prism (a, b) (b, a)
 swap = Prism (\(a, b) -> (b, a)) (\(a, b) -> Just (b, a))

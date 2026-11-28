@@ -84,12 +84,13 @@ data Token
 
 unstyle :: Colored a -> Colored a
 unstyle x = case x of
-  Colored.Nil       -> Colored.Nil
-  Colored.Value x   -> Colored.Value x
-  Colored.Style _ x -> unstyle x
-  Colored.Fg c x    -> Colored.Fg c (unstyle x)
-  Colored.Bg c x    -> Colored.Bg c (unstyle x)
-  Colored.Pair x y  -> Colored.Pair (unstyle x) (unstyle y)
+  Colored.Nil         -> Colored.Nil
+  Colored.Value x     -> Colored.Value x
+  Colored.Style _ x   -> unstyle x
+  Colored.Unstyle _ x -> unstyle x
+  Colored.Fg c x      -> Colored.Fg c (unstyle x)
+  Colored.Bg c x      -> Colored.Bg c (unstyle x)
+  Colored.Pair x y    -> Colored.Pair (unstyle x) (unstyle y)
 
 highlight = RGB 216 213 199
 

@@ -83,3 +83,54 @@ rec
       runEvaluate program "is_odd 1" `shouldReturn` "True"
       runEvaluate program "is_odd 2" `shouldReturn` "False"
       runEvaluate program "is_odd 3" `shouldReturn` "True"
+
+
+  describe "datatype declared after its use" $ do
+
+    let program = [r|
+rec
+  sum : List I32 -> I32
+  sum = cases
+    Nil          -> 0
+    Cons (x, xs) -> x + sum xs
+
+  datatype List a = Nil | Cons (a, List a)
+|]
+
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+rec
+  sum : List I32 -> I32 = \ [List I32] arg -> [I32] case [List I32] arg of
+    [List I32] Nil -> [I32] 0
+    [List I32] Cons ( [I32] x , [List I32] xs ) -> [( I32 , I32 ) -> I32] add ( [I32] x , [List I32 -> I32] sum [List I32] xs )
+  datatype boxed List a = [forall a . List a] Nil | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
+|]
+
+    describe "constraint implied through the datatype" $ do
+
+      let program = [r|
+rec
+  f : forall a | List a : Drop. (Bool, List a, a) -> ((), ())
+  f (b, xs, x) = if b then f (False, xs, x) else (drop xs, drop x)
+
+  datatype List a = Nil | Cons (a, List a)
+|]
+
+      it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+rec
+  f : forall a | List a : Drop . ( Bool , List a , a ) -> ( ( ) , ( ) ) = \ ( [Bool] b , [List a] xs , [a] x ) -> [( ( ) , ( ) )] if [Bool] b then [( Bool , List a , a ) -> ( ( ) , ( ) )] f ( [Bool] False , [List a] xs , [a] x ) else ( [List a -> ( )] drop [List a] xs , [a -> ( )] drop [a] x )
+  datatype boxed List a = [forall a . List a] Nil | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
+|]
+
+    describe "redundant constraint on the datatype" $ do
+
+      let program = [r|
+rec
+  f : forall a | List I32 : Drop. (Bool, a) -> a
+  f (b, x) = if b then f (False, x) else x
+
+  datatype List a = Nil | Cons (a, List a)
+|]
+
+      it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+type check error at <program>:3:18: redundant constraint: List I32 : Drop
+|]

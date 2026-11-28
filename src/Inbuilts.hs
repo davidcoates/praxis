@@ -12,7 +12,6 @@ module Inbuilts
 import           Check.State
 
 import           Common
-import           Introspect
 import qualified Parse             (run)
 import           Praxis
 import           Prelude           hiding (drop)

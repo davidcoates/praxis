@@ -5,11 +5,9 @@ module Check.Kind.Generate
 import           Check.Kind.State
 import           Check.State
 import           Common
-import           Inbuilts
 
 import           Introspect
 import           Praxis
-import           Prelude          hiding (drop)
 import           Print            ()
 import           Stage
 import           Term
@@ -300,28 +298,6 @@ generateDeclType' forwardKind ((src, _) :< ty) = case ty of
         []         -> unsourced KindType
         (arg:args) -> unsourced (KindFn (view annotation arg) (mkKind args))
     require $ (src, KindReasonData name args) :< Requirement (unsourced (kind `KindIsEq` mkKind args))
-    let
-      deduce :: (Annotated Typed Type -> Annotated Typed TypeConstraint) -> [Annotated Typed Type] -> Instance
-      -- FIXME: remove cast
-      deduce mkConstraint args' = IsInstanceOnlyIf [ mkConstraint (sub (embedSub f) (cast conType)) | (_ :< DataCon _ (Just conType)) <- alts ] where
-        f (_ :< ty) = case ty of
-          TypeVar _  n -> n `lookup` specializedVars
-          _            -> Nothing
-        specializedVars = zip (map (\(a :< TypePatVar _ n) -> n) args) args'
-
-      instances = case mode of
-        DataUnboxed -> Map.fromList
-          [ (Clone,   deduce clone)
-          , (Drop,    deduce drop)
-          , (Copy,    deduce copy)
-          , (Capture, deduce capture)
-          ]
-        DataBoxed -> Map.fromList
-          [ (Clone,   deduce clone)
-          , (Drop,    deduce drop)
-          ]
-
-    lift $ checkState . instanceEnv %= Map.insert name instances
     return $ (src, kind) :< DeclTypeData mode name args alts
 
 

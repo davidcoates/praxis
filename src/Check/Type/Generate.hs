@@ -7,7 +7,7 @@ import           Check.Type.Instance (isInstance)
 import           Check.Type.Solve    (assuming, normalize)
 import           Check.Type.State
 import           Common
-import           Inbuilts            (capture, copy, drop, integral)
+import           Inbuilts            (capture, clone, copy, drop, integral)
 
 import           Introspect
 import           Praxis
@@ -228,8 +228,8 @@ generateDecl (a@(src, _) :< decl) = (a :<) <$> case decl of
           lift $ checkState . typeState . globalVars %= Set.insert rename
           return (DeclRecTerm <$> generateDeclTerm' (Just ty) (a :< DeclTermVar rename sig exp))
         DeclRecType declType -> do
-           -- FIXME: should pre-declare the constructors ?
-          return (DeclRecType <$> generateDeclType declType)
+          declType <- generateDeclType declType
+          return (return (DeclRecType declType))
         DeclRecTerm (_ :< DeclTermSugar _) -> error "sugar survived desugaring"
 
   DeclTerm declTerm -> do
@@ -268,6 +268,27 @@ generateDeclType (a@(src, kind) :< ty) = ((src, ()) :<) <$> case ty of
         return ((src, qTy) :< DataCon name argTy)
 
     alts <- traverse generateDataCon alts
+    let
+      deduce :: (Annotated Typed Type -> Annotated Typed TypeConstraint) -> [Annotated Typed Type] -> Instance
+      deduce mkConstraint args = IsInstanceOnlyIf [ mkConstraint (sub (embedSub f) argTy) | (_ :< DataCon _ (Just argTy)) <- alts ] where
+        f (_ :< ty) = case ty of
+          TypeVar _  n -> n `lookup` specializedVars
+          _            -> Nothing
+        specializedVars = zip [ n | (_ :< TypePatVar _ n) <- typePats ] args
+
+      instances = case mode of
+        DataUnboxed -> Map.fromList
+          [ (Clone,   deduce clone)
+          , (Drop,    deduce drop)
+          , (Copy,    deduce copy)
+          , (Capture, deduce capture)
+          ]
+        DataBoxed -> Map.fromList
+          [ (Clone,   deduce clone)
+          , (Drop,    deduce drop)
+          ]
+
+    lift $ checkState . instanceEnv %= Map.insert name instances
     return $ DeclTypeData mode name typePats alts
 
 

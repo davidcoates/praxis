@@ -7,7 +7,6 @@ module Introspect
   , embedMonoid
   , sub
   , extract
-  , cast
   ) where
 
 import           Common
@@ -23,15 +22,6 @@ class IsTerm a where
   termT :: TermT a
   recurseTerm :: Applicative f => TermAction f s t -> a s -> f (a t)
   recurseAnnotation :: (Applicative f, IsTerm a, IsStage s) => StageT s -> TermT a -> TermAction f s s -> Annotation s a -> f (Annotation s a)
-
--- | The term at another stage, with its annotations dropped. Errors unless every annotation at the target stage is ().
-cast :: forall t s a. (IsStage t, IsTerm a) => Annotated s a -> Annotated t a
-cast ((src, _) :< term) = case (stageT :: StageT t, termT :: TermT a) of
-  (TypedT, TypeT) -> recast ()
-  _               -> error ("cast: unexpected term " ++ show (termT :: TermT a))
-  where
-    recast :: Annotation t a -> Annotated t a
-    recast a = (src, a) :< runIdentity (recurseTerm (Identity . cast) term)
 
 recurse :: forall a f s t. (Applicative f, IsTerm a, IsStage s) => TermAction f s s -> Annotated s a -> f (Annotated s a)
 recurse f ((src, a) :< x) = (\a x -> (src, a) :< x) <$> recurseAnnotation (stageT :: StageT s) (termT :: TermT a) f a <*> recurseTerm f x

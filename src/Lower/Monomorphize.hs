@@ -196,7 +196,7 @@ specializeDataType dataName subst = do
     Just monoDataName -> return monoDataName
     Nothing -> do
       Just polyDecl <- lift $ (lowerState . polyDataDecls) `uses` Map.lookup dataName
-      let (_ :< DeclTypeData mode _ typePats cons) = polyDecl
+      let (_ :< DeclTypeData mode _ _ cons) = polyDecl
 
       -- Register mono data type name FIRST (before processing body, handles recursion)
       monoDataName <- lift $ freshVar dataName
@@ -211,24 +211,8 @@ specializeDataType dataName subst = do
       -- Apply type-variable substitution to the whole DeclTypeData body
       specData <- applySubst subst' polyDecl
 
-      -- Build a type-rewriting function: TypeApply (TypeCon n) args -> TypeCon monoN
-      -- Snapshot taken here, after registering the mono name for this data type, but before
-      -- processing nested specializations. This is intentional: rewriteTy only needs to resolve
-      -- type constructors referenced in the body of this data type, which must already be
-      -- registered (either pre-existing or just added above).
-      specializationMap <- lift $ use (lowerState . dataSpecializations)
-      let rewriteTy :: Annotated Typed Type -> Maybe (Annotated Typed Type)
-          rewriteTy ty = case unapplyTypeCon ty of
-            Just (n, args) ->
-              let normalizedArgs = map snd (normalizeSubst (zip typePats args))
-              in  Map.lookup (n, normalizedArgs) specializationMap <&> \monoName ->
-                    unsourced (TypeCon monoName)
-            Nothing -> Nothing
-          applyRewrites :: IsTerm a => Annotated Typed a -> Annotated Typed a
-          applyRewrites = sub (embedSub rewriteTy)
-
       -- Build the specialized DeclTypeData
-      let (_ :< DeclTypeData _ _ _ specCons) = applyRewrites specData
+      let (_ :< DeclTypeData _ _ _ specCons) = specData
           monoCons = zipWith
             (\((srcCon, _) :< DataCon _ argTy) monoConName ->
               let monoDataTy = unsourced (TypeCon monoDataName)

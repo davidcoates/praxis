@@ -38,7 +38,7 @@ read_only xs = read xs in sum xs
 |]
 
     it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
-datatype boxed List = Nil ( ) | Cons ( I32 , List )
+datatype boxed List = Nil ( ) | Cons ( I32 , List I32 )
 rec
   consume : List I32 -> ( ) = \ arg -> case arg of
     Nil ( ) -> ( )
@@ -60,7 +60,7 @@ one_branch (b, xs) = if b then consume xs else ()
 |]
 
     it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
-datatype boxed List = Nil ( ) | Cons ( I32 , List )
+datatype boxed List = Nil ( ) | Cons ( I32 , List I32 )
 rec
   consume : List I32 -> ( ) = \ arg -> case arg of
     Nil ( ) -> ( )
@@ -81,7 +81,7 @@ nested (b, xs) = consume (if b then xs else Nil ())
 |]
 
     it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
-datatype boxed List = Nil ( ) | Cons ( I32 , List )
+datatype boxed List = Nil ( ) | Cons ( I32 , List I32 )
 rec
   consume : List I32 -> ( ) = \ arg -> case arg of
     Nil ( ) -> ( )
@@ -103,7 +103,7 @@ in_switch (n, xs) = switch
 |]
 
     it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
-datatype boxed List = Nil ( ) | Cons ( I32 , List )
+datatype boxed List = Nil ( ) | Cons ( I32 , List I32 )
 rec
   consume : List I32 -> ( ) = \ arg -> case arg of
     Nil ( ) -> ( )
@@ -131,7 +131,7 @@ let_scope xs = let ys = xs in read ys in sum ys
 |]
 
     it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
-datatype boxed List = Nil ( ) | Cons ( I32 , List )
+datatype boxed List = Nil ( ) | Cons ( I32 , List I32 )
 rec
   consume : List I32 -> ( ) = \ arg -> case arg of
     Nil ( ) -> ( )
@@ -257,7 +257,7 @@ g (b, xs) = switch
 |]
 
     it "lowers" $ runUnlabelled (lower ProgramT "<program>" program) `shouldReturn` trim [r|
-datatype boxed List = Nil ( ) | Cons ( I32 , List )
+datatype boxed List = Nil ( ) | Cons ( I32 , List I32 )
 rec
   consume : List I32 -> ( ) = \ arg -> case arg of
     Nil ( ) -> ( )

@@ -26,7 +26,7 @@ import           Data.Set            (Set)
 import qualified Data.Set            as Set
 
 import           Control.Lens        (makeLenses)
-import           Control.Monad       (forM, forM_)
+import           Control.Monad       (forM, forM_, when)
 import           Control.Monad.State (StateT, evalStateT, runStateT)
 import           Control.Monad.Trans (lift)
 import           Data.List           (partition)
@@ -91,9 +91,9 @@ monomorphize :: forall a. IsTerm a => Annotated TypeCheck a -> MonoM (Annotated 
 monomorphize term = ($ term) $ case typeof (view value term) of
   -- Exp: dispatches to monomorphizeExp for SpecializeVar and SpecializeCon elimination
   ExpT            -> monomorphizeExp
-  -- All remaining nodes: annotation is () or same type on both sides
+  DataConT        -> \((src, qTy) :< con) -> (\qTy con -> (src, qTy) :< con) <$> monomorphize qTy <*> recurseTerm monomorphize con
+  -- All remaining nodes: annotation is ()
   BindT           -> auto
-  DataConT        -> auto
   DeclT           -> auto
   PatT            -> monomorphizePat
   DeclRecT        -> auto
@@ -115,18 +115,16 @@ monomorphize term = ($ term) $ case typeof (view value term) of
     auto = value (recurseTerm monomorphize)
 
 monomorphizeExp :: Annotated TypeCheck Exp -> MonoM (Annotated Lower Exp)
-monomorphizeExp ((src, ty) :< exp) = case exp of
+monomorphizeExp ((src, ty) :< exp) = monomorphizeAnnotation ty >>= \ty -> ((src, ty) :<) <$> case exp of
 
-  SpecializeVar name subst -> do
-    monoName <- specialize name subst
-    return ((src, ty) :< Var monoName)
+  SpecializeVar name subst -> Var <$> specialize name subst
 
   SpecializeCon name subst -> do
     Just dataName <- lift $ (lowerState . conToDataType) `uses` Map.lookup name
     _ <- specializeDataType dataName subst
-    let monoTypes = map snd (normalizeSubst subst)
-    Just monoConName <- lift $ (lowerState . specializations) `uses` Map.lookup (name, monoTypes)
-    return ((src, ty) :< Con monoConName)
+    key <- specKey subst
+    Just monoConName <- lift $ (lowerState . specializations) `uses` Map.lookup (name, key)
+    return (Con monoConName)
 
   Where body decls -> do
     let (wherePolyDecls, whereMonoDecls) = partition isPolymorphic decls
@@ -140,10 +138,17 @@ monomorphizeExp ((src, ty) :< exp) = case exp of
       whereMonoDecls' <- traverse monomorphize whereMonoDecls
       monoBody <- monomorphizeExp body
       innerPending <- use pendingDecls
-      return ((src, ty) :< Where monoBody (innerPending ++ whereMonoDecls'))
+      return (Where monoBody (innerPending ++ whereMonoDecls'))
 
-  _ -> ((src, ty) :<) <$> recurseTerm monomorphize exp
+  _ -> recurseTerm monomorphize exp
 
+
+-- | Throws if the type annotating an expression or pattern is not normalized, i.e. a reference applies to a Copy type.
+monomorphizeAnnotation :: Annotated TypeCheck Type -> MonoM (Annotated Lower Type)
+monomorphizeAnnotation ty = do
+  ty' <- lift $ evalStateT (normalize ty) emptyTypeLocal
+  when (ty /= ty') $ lift $ throw Lower ("unnormalized type " <> pretty ty <> ", normalizes to " <> pretty ty')
+  monomorphize ty
 
 isPolymorphic :: Annotated TypeCheck DeclTerm -> Bool
 isPolymorphic (_ :< DeclTermVar _ (Just (_ :< Poly _ _ _)) _) = True
@@ -154,7 +159,7 @@ isPolymorphic _                                               = False
 -- for code generation all refs are equivalent (non-null pointer), and views are either
 -- ref or value. So collapse all TypeRef labels to a canonical one, and treat all
 -- concrete ref-flavored views identically.
-normalizeSubst :: Substitution TypeCheck -> Substitution TypeCheck
+normalizeSubst :: Annotation t Type ~ () => [(Annotated p TypePat, Annotated t Type)] -> [(Annotated p TypePat, Annotated t Type)]
 normalizeSubst = map normPair
   where
     canonicalRef = unsourced (TypeRef (mkName "r"))
@@ -170,11 +175,15 @@ stripViews :: Annotated s Type -> Annotated s Type
 stripViews (_ :< TypeApplyOp _ t) = stripViews t
 stripViews t                      = t
 
+-- | The concrete type args identifying a specialization in 'specializations' and 'dataSpecializations'.
+specKey :: Substitution TypeCheck -> MonoM [Annotated Lower Type]
+specKey subst = traverse (monomorphize . snd) (normalizeSubst subst)
+
 -- | Look up or create the monomorphic name for a specialization of a user-defined function.
 specialize :: Name -> Substitution TypeCheck -> MonoM Name
 specialize name subst = do
   let subst' = normalizeSubst subst
-      types  = map snd subst'
+  types <- specKey subst
   existing <- lift $ (lowerState . specializations) `uses` Map.lookup (name, types)
   case existing of
     Just monoName -> return monoName
@@ -208,7 +217,7 @@ specializeDeclTerm monoName subst (_ :< DeclTermVar _ qTy bodyExp) = do
 specializeDataType :: Name -> Substitution TypeCheck -> MonoM Name
 specializeDataType dataName subst = do
   let subst' = normalizeSubst subst
-      types  = map snd subst'
+  types <- specKey subst
   existing <- lift $ (lowerState . dataSpecializations) `uses` Map.lookup (dataName, types)
   case existing of
     Just monoDataName -> return monoDataName
@@ -227,7 +236,7 @@ specializeDataType dataName subst = do
         return monoConName
 
       -- Apply type-variable substitution to the whole DeclTypeData body
-      specData <- applySubst subst' polyDecl
+      specData <- applySubst subst' polyDecl >>= monomorphize
 
       -- Build a type-rewriting function: TypeApply (TypeCon n) args -> TypeCon monoN
       -- Snapshot taken here, after registering the mono name for this data type, but before
@@ -235,14 +244,14 @@ specializeDataType dataName subst = do
       -- type constructors referenced in the body of this data type, which must already be
       -- registered (either pre-existing or just added above).
       specializationMap <- lift $ use (lowerState . dataSpecializations)
-      let rewriteTy :: Annotated TypeCheck Type -> Maybe (Annotated TypeCheck Type)
+      let rewriteTy :: Annotated Lower Type -> Maybe (Annotated Lower Type)
           rewriteTy ty = case unapplyTypeCon ty of
             Just (n, args) ->
               let normalizedArgs = map snd (normalizeSubst (zip typePats args))
               in  Map.lookup (n, normalizedArgs) specializationMap <&> \monoName ->
                     unsourced (TypeCon monoName)
             Nothing -> Nothing
-          applyRewrites :: IsTerm a => Annotated TypeCheck a -> Annotated TypeCheck a
+          applyRewrites :: IsTerm a => Annotated Lower a -> Annotated Lower a
           applyRewrites = sub (embedSub rewriteTy)
 
       -- Build the specialized DeclTypeData
@@ -253,23 +262,20 @@ specializeDataType dataName subst = do
                   monoConQTy = unsourced (Mono (maybe monoDataTy (\argTy -> unsourced (TypeFn argTy monoDataTy)) argTy))
               in  (srcCon, monoConQTy) :< DataCon monoConName argTy)
             specCons monoConNames
-          monoDecl :: Annotated TypeCheck DeclType
           monoDecl = unsourced (DeclTypeData mode monoDataName [] monoCons)
 
-      -- Cast to Lower stage and emit
-      monoDecl' <- monomorphize monoDecl
-      topLevelDecls %= (++ [unsourced (DeclType monoDecl')])
+      topLevelDecls %= (++ [unsourced (DeclType monoDecl)])
 
       return monoDataName
 
 
 monomorphizePat :: Annotated TypeCheck Pat -> MonoM (Annotated Lower Pat)
-monomorphizePat ((src, ty) :< pat) = case pat of
+monomorphizePat ((src, ty) :< pat) = monomorphizeAnnotation ty >>= \ty' -> ((src, ty') :<) <$> case pat of
   PatData conName innerPat -> do
     monoConName <- monoConNameFor conName ty
     innerPat'   <- traverse monomorphizePat innerPat
-    return ((src, ty) :< PatData monoConName innerPat')
-  _ -> ((src, ty) :<) <$> recurseTerm monomorphize pat
+    return (PatData monoConName innerPat')
+  _ -> recurseTerm monomorphize pat
   where
     monoConNameFor conName ty = do
       dataName <- lift $ (lowerState . conToDataType) `uses` Map.lookup conName
@@ -282,8 +288,8 @@ monomorphizePat ((src, ty) :< pat) = case pat of
             Just (_, concreteArgs) -> do
               let subst = zip typePats concreteArgs
               _  <- specializeDataType dn subst
-              let monoTypes = map snd (normalizeSubst subst)
-              monoName <- lift $ (lowerState . specializations) `uses` Map.lookup (conName, monoTypes)
+              key <- specKey subst
+              monoName <- lift $ (lowerState . specializations) `uses` Map.lookup (conName, key)
               return (fromJust monoName)
             Nothing -> return conName
 

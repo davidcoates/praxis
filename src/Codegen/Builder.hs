@@ -65,7 +65,7 @@ import qualified Data.Set                  as Set
 import           Prelude                   hiding (null)
 
 
-type Type' = Annotated TypeCheck Type
+type Type' = Annotated Lower Type
 
 -- | A (monomorphic) data type: its constructors in tag order, with their payload types if they take an argument.
 data DataInfo = DataInfo

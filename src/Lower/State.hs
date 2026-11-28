@@ -20,9 +20,9 @@ import qualified Data.Map.Strict as Map
 
 
 data State = State
-  { _specializations     :: Map (Name, [Annotated TypeCheck Type]) Name
+  { _specializations     :: Map (Name, [Annotated Lower Type]) Name
   -- ^ Maps (polymorphic function or constructor name, concrete type args) to the generated monomorphic name.
-  , _dataSpecializations :: Map (Name, [Annotated TypeCheck Type]) Name
+  , _dataSpecializations :: Map (Name, [Annotated Lower Type]) Name
   -- ^ Maps (polymorphic data type name, concrete type args) to the generated monomorphic data type name.
   , _polyDecls           :: Map Name (Annotated TypeCheck DeclTerm)
   -- ^ Source definitions of top-level polymorphic functions, for on-demand specialization.

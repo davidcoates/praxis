@@ -35,7 +35,7 @@ import           Control.Monad.Trans (lift)
 import           Data.Monoid         (Any (..))
 
 
-type Type' = Annotated TypeCheck Type
+type Type' = Annotated Lower Type
 
 -- | Whether a type can be copied.
 type IsCopy = Type' -> Bool
@@ -239,15 +239,8 @@ copyOf x xTy = inbuiltApply InbuiltCopy xTy x xTy
 inbuiltApply :: Inbuilt -> Type' -> Name -> Type' -> Annotated Lower Exp
 inbuiltApply inbuilt retTy x xTy = (Nothing, retTy) :< Apply fn ((Nothing, xTy) :< Var x) where
   fnTy = unsourced (TypeFn xTy retTy)
-  spec = [ (unsourced (TypePatVar Plain (mkName "a")), castType xTy) ]
+  spec = [ (unsourced (TypePatVar Plain (mkName "a")), xTy) ]
   fn = (Nothing, fnTy) :< Inbuilt inbuilt spec
-
--- | Types carry no annotation in either stage, so they can be freely cast.
-castType :: Annotated TypeCheck Type -> Annotated Lower Type
-castType = cast where
-  cast :: forall a. IsTerm a => Annotated TypeCheck a -> Annotated Lower a
-  cast ((src, _) :< term) = case termT :: TermT a of
-    TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
 
 -- | The variables bound by a pattern, with their types.
 patVars :: Annotated Lower Pat -> [(Name, Type')]

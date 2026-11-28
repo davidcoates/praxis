@@ -161,7 +161,7 @@ instance IsTerm DataCon where
     ParseT     -> trivial
     KindCheckT -> trivial
     TypeCheckT -> f
-    LowerT     -> pure
+    LowerT     -> f
   recurseTerm f = \case
     DataCon n t -> DataCon n <$> traverse f t
 
@@ -216,7 +216,7 @@ instance IsTerm Exp where
     ParseT     -> trivial
     KindCheckT -> trivial
     TypeCheckT -> f
-    LowerT     -> pure
+    LowerT     -> f
   recurseTerm f = \case
     Apply a b       -> Apply <$> f a <*> f b
     Case a as       -> Case <$> f a <*> pairs f as
@@ -250,7 +250,7 @@ instance IsTerm Pat where
     ParseT     -> trivial
     KindCheckT -> trivial
     TypeCheckT -> f
-    LowerT     -> pure
+    LowerT     -> f
   recurseTerm f = \case
     PatAt n a   -> PatAt n <$> f a
     PatData n p -> PatData n <$> traverse f p

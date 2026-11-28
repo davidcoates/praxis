@@ -280,9 +280,9 @@ type family Annotation (s :: Stage) a where
   Annotation TypeCheck Exp = Annotated TypeCheck Type
   Annotation TypeCheck Pat = Annotated TypeCheck Type
   Annotation TypeCheck (Requirement TypeConstraint) = TypeReason
-  Annotation Lower DataCon = Annotated TypeCheck QType
-  Annotation Lower Exp = Annotated TypeCheck Type
-  Annotation Lower Pat = Annotated TypeCheck Type
+  Annotation Lower DataCon = Annotated Lower QType
+  Annotation Lower Exp = Annotated Lower Type
+  Annotation Lower Pat = Annotated Lower Type
   Annotation s a = ()
 
 type Annotated (s :: Stage) a = Tag (Maybe Source, Annotation s a) (a s)

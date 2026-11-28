@@ -32,7 +32,7 @@ import           Data.Set            (Set)
 import qualified Data.Set            as Set
 
 
-type Type' = Annotated TypeCheck Type
+type Type' = Annotated Lower Type
 
 type Captures = [(Name, Type')]
 
@@ -130,7 +130,7 @@ convertExp env ((src, ty) :< exp) = case exp of
         return $ case view value f' of
           -- An immediately applied closure can be called directly.
           Closure caps code ->
-            call src ty (Lifted { liftedName = code, liftedType = liftedFnType (uncaptures caps) (view annotation f'), liftedCaptures = uncaptures caps }) arg'
+            call src ty (Lifted { liftedName = code, liftedType = liftedFnType caps (view annotation f'), liftedCaptures = caps }) arg'
           _ -> (src, ty) :< Apply f' arg'
 
   Lambda _ _ -> anonymous
@@ -219,14 +219,14 @@ liftFunction code fnTy caps fn = do
           return (Lambda ((Nothing, paramTy) :< PatPair (tuplePat caps) ((Nothing, argTy) :< PatVar arg)) ((Nothing, retTy) :< Case scrut alts))
         _ -> error "expected a function"
       return (liftedTy, (Nothing, liftedTy) :< body)
-  emit $ unsourced (DeclTerm (unsourced (DeclTermVar code (Just (unsourced (Mono (castType liftedTy)))) body)))
+  emit $ unsourced (DeclTerm (unsourced (DeclTermVar code (Just (unsourced (Mono liftedTy))) body)))
   return Lifted { liftedName = code, liftedType = liftedTy, liftedCaptures = caps }
 
 -- | A reference to a lifted function as a value.
 reference :: Maybe Source -> Type' -> Lifted -> Annotated Lower Exp
 reference src ty l = case liftedCaptures l of
   []   -> (src, ty) :< Var (liftedName l)
-  caps -> (src, ty) :< Closure [ (name, castType t) | (name, t) <- caps ] (liftedName l)
+  caps -> (src, ty) :< Closure caps (liftedName l)
 
 -- | A direct call to a lifted function.
 call :: Maybe Source -> Type' -> Lifted -> Annotated Lower Exp -> Annotated Lower Exp
@@ -240,9 +240,6 @@ call src ty l arg = (src, ty) :< Apply code arg' where
 liftedFnType :: Captures -> Type' -> Type'
 liftedFnType caps (_ :< TypeFn argTy retTy) = unsourced (TypeFn (unsourced (TypePair (tupleType (map snd caps)) argTy)) retTy)
 liftedFnType _ _                            = error "expected a function type"
-
-uncaptures :: [(Name, Annotated Lower Type)] -> Captures
-uncaptures caps = [ (name, uncastType t) | (name, t) <- caps ]
 
 
 -- * Capture tuples
@@ -274,7 +271,7 @@ captures env fn = Map.toAscList (Map.filterWithKey (\name _ -> name `Set.member`
 freeVars :: Annotated Lower Exp -> Map Name Type'
 freeVars ((_, ty) :< exp) = case exp of
   Var name             -> Map.singleton name ty
-  Closure caps _       -> Map.fromList (uncaptures caps)
+  Closure caps _       -> Map.fromList caps
   Lambda pat body      -> freeVars body `without` patNames pat
   Cases alts           -> foldMap alt alts
   Case scrut alts      -> freeVars scrut <> foldMap alt alts
@@ -300,20 +297,3 @@ patNames (_ :< pat) = case pat of
   PatPair l r      -> patNames l <> patNames r
   PatVar name      -> Set.singleton name
   _                -> Set.empty
-
-
--- * Type casting
-
--- Types carry no annotation in either stage, so they can be freely cast between the two.
-
-castType :: Annotated TypeCheck Type -> Annotated Lower Type
-castType = cast where
-  cast :: forall a. IsTerm a => Annotated TypeCheck a -> Annotated Lower a
-  cast ((src, _) :< term) = case termT :: TermT a of
-    TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
-
-uncastType :: Annotated Lower Type -> Annotated TypeCheck Type
-uncastType = cast where
-  cast :: forall a. IsTerm a => Annotated Lower a -> Annotated TypeCheck a
-  cast ((src, _) :< term) = case termT :: TermT a of
-    TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)

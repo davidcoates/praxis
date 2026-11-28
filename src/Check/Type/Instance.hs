@@ -15,6 +15,7 @@ module Check.Type.Instance
 
 import           Check.State
 import           Common
+import           Introspect
 import           Print           ()
 import           Stage
 import           Term
@@ -56,7 +57,7 @@ truthIf c a b
   | otherwise                    = Variable
 
 -- | Whether a type operator is a reference (as opposed to the identity).
-isRef :: Annotated TypeCheck Type -> Truth
+isRef :: IsStage s => Annotated s Type -> Truth
 isRef op = case view value op of
   TypeIdentityOp -> No
   TypeRef _      -> Yes
@@ -105,5 +106,9 @@ resolveInstance env assumptions = go Set.empty where
         _                       -> error "resolveInstance: unexpected constraint"
 
 -- | Whether a closed (monomorphic) type is an instance.
-isInstance :: InstanceEnv -> TypeInstance -> Annotated TypeCheck Type -> Bool
-isInstance env cls ty = resolveInstance env Set.empty cls ty == Yes
+isInstance :: InstanceEnv -> TypeInstance -> Annotated Lower Type -> Bool
+isInstance env cls ty = resolveInstance env Set.empty cls (cast ty) == Yes where
+  -- Types carry no annotation in either stage, so they can be freely cast.
+  cast :: forall a. IsTerm a => Annotated Lower a -> Annotated TypeCheck a
+  cast ((src, _) :< term) = case termT :: TermT a of
+    TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)

@@ -185,7 +185,7 @@ genExp env ((_, ty) :< exp) = case exp of
   Closure caps f | (_ :< TypeFn arg _) <- ty -> do
     k <- lookupKnown f
     vals <- forM caps $ \(name, t) -> case Map.lookup name env of
-      Just v  -> return (captureType t, v)
+      Just v  -> return (t, v)
       Nothing -> codegenError ("unknown captured variable " ++ nameString name)
     makeClosure k arg vals
 
@@ -263,13 +263,6 @@ genExp env ((_, ty) :< exp) = case exp of
   Cases _ -> codegenError "cases survived lifting"
 
   _ -> codegenError "unexpected expression"
-
--- | Types carry no annotation in either stage, so they can be freely cast.
-captureType :: Annotated Lower Type -> Type'
-captureType = cast where
-  cast :: forall a. IsTerm a => Annotated Lower a -> Annotated TypeCheck a
-  cast ((src, _) :< term) = case termT :: TermT a of
-    TypeT -> (src, ()) :< runIdentity (recurseTerm (Identity . cast) term)
 
 pair :: Operand -> Operand -> Builder Operand
 pair x@(Op tx _) y@(Op ty _) = do

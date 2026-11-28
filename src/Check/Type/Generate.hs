@@ -316,18 +316,10 @@ generateDeclTerm' forwardTy (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl 
               return $ DeclTermVar rename Nothing exp
             Just (_ :< Poly _ _ _) -> error "generateDeclTerm: polymorphic forward type without a signature"
 
-        Just sig'@(_ :< Mono ty) -> do
-          exp <- generateExp exp
-          require $ (src, TypeReasonFunctionCongruence name sig) :< Requirement (unsourced (TypeIsEq ty (view annotation exp)))
-          case forwardTy of
-            Just _  -> do
-              -- forwardTy is sig, so a FnCongruence constraint is redundant (covered by the above FnSignature constraint)
-              return $ DeclTermVar name sig exp
-            Nothing -> do
-              rename <- introVar src name sig'
-              return $ DeclTermVar rename sig exp
-
-        Just sig'@(_ :< Poly _ cs ty) -> do
+        Just sig' -> do
+          let (cs, ty) = case view value sig' of
+                Mono ty      -> ([], ty)
+                Poly _ cs ty -> (cs, ty)
           env <- lift $ use (checkState . instanceEnv)
           sequence_ [ lift $ throwAt src ("redundant constraint: " <> written constraint)
                     | constraint@((src, _) :< TypeIsInstance cls t) <- cs, isInstance env cls t ]
@@ -376,9 +368,7 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
   Con name -> do
     qTy <- lookupCon src name
     (ty, subst) <- specializeQType src name qTy
-    case subst of
-      Just subst -> return (ty :< SpecializeCon name subst)
-      Nothing    -> return (ty :< Con name)
+    return (ty :< maybe (Con name) (SpecializeCon name) subst)
 
   Defer exp1 exp2 -> do
     exp1 <- generateExp exp1
@@ -476,15 +466,10 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
       Just (rename, _, qTy) | rename `Set.member` globals -> do
         -- A global is immortal and immutable, so it is never consumed: a use of a global is a read with a static lifetime.
         (ty, subst) <- specializeQType src name qTy
-        let ty' = unsourced (TypeApplyOp staticRef ty)
-        case subst of
-          Just subst -> return (ty' :< SpecializeVar rename subst)
-          Nothing    -> return (ty' :< Var rename)
+        return (unsourced (TypeApplyOp staticRef ty) :< maybe (Var rename) (SpecializeVar rename) subst)
       Just _ -> do
         (rename, ty, subst) <- useVar src name
-        case subst of
-          Just subst -> return (ty :< SpecializeVar rename subst)
-          Nothing    -> return (ty :< Var rename)
+        return (ty :< maybe (Var rename) (SpecializeVar rename) subst)
       Nothing -> do
         entry <- lift $ (checkState . typeState . inbuiltEnv) `uses` Map.lookup name
         case entry of

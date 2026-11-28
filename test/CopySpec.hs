@@ -141,7 +141,7 @@ foo = copy (Boxed 1)
 |]
 
         it "does not type check" $ runPretty (check ProgramT "<program>" program)  `shouldReturn` trim [r|
-type check error: unable to satisfy: Boxed ^t2 : Copy
+type check error: unable to satisfy: Boxed I32 : Copy
   | primary cause: specialization of copy at <program>:7:7
 |]
 

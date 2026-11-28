@@ -58,7 +58,7 @@ box = [&'l0 String -> Box &'l0 String] Box [&'l0 String] "x"
       it "does not type check" $ do
         runPretty (check ProgramT "<program>" program >> check ExpT "<expression>" "let xs = Cons (1, Cons (2, Cons (3, Nil ()))) in Box xs") `shouldReturn` trim [r|
 type check error: unable to satisfy: ref @
-  | derived from: List ^t2 ~ List ^t2
+  | derived from: List I32 ~ List I32
   | primary cause: binding xs = Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:1:5
   | secondary causes:
   | - application Box xs at <expression>:1:50

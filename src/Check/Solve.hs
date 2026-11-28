@@ -103,20 +103,20 @@ solve :: forall s c a m st.
 solve state reduce term = do
   requirements' <- Set.toList <$> use (state . requirements)
   let goals = [ Goal [(src, reason)] (Branch constraint []) | ((src, reason) :< Requirement constraint) <- requirements' ]
-  (term, _, _) <- solve' False (term, goals)
-  return term
+  solve' False (term, goals, [])
   where
-    solve' :: Bool -> (Annotated s a, [Goal s]) -> m (Annotated s a, [Goal s], Bool)
-    solve' _ (term, []) = return (term, [], undefined)
-    solve' disambiguate (term, goals) = do
+    solve' :: Bool -> (Annotated s a, [Goal s], [([Annotated s c], Crumbs s)]) -> m (Annotated s a)
+    solve' _ (_, [], failure : _) = lift $ throw $ printTrace (stageT :: StageT s) failure
+    solve' _ (term, [], [])       = return term
+    solve' disambiguate (term, goals, failures) = do
       (goals, reduction) <- reduceGoals state (reduce disambiguate) goals
       case reduction of
 
-        TreeContradiction _
-          -> error "solve: reduceGoals returned a contradiction"
+        TreeContradiction trace crumbs
+          -> solve' False (term, goals, failures ++ [(trace, crumbs)])
 
         TreeProgress
-          -> solve' False (term, goals)
+          -> solve' False (term, goals, failures)
 
         TreeSolved (resolve, normalize) crumbs2
           -> do
@@ -140,14 +140,25 @@ solve state reduce term = do
                   else return (Goal crumbs1 tree)
               rewriteGoal (Goal _ (Assume _ _)) = error "solve: assumption at the root of a goal"
 
+              rewriteFailure :: ([Annotated s c], Crumbs s) -> m ([Annotated s c], Crumbs s)
+              rewriteFailure (trace, crumbs) = (, crumbs) <$> traverse (recurse rewrite) trace
+
             term <- rewrite term
             goals <- traverse rewriteGoal goals
-            solve' False (term, goals)
+            failures <- traverse rewriteFailure failures
+            solve' False (term, goals, failures)
 
         TreeSkip
+          | disambiguate, failure : _ <- failures -> lift $ throw $ printTrace (stageT :: StageT s) failure
           | disambiguate -> let Goal crumbs tree : _ = goals in
               lift $ throw $ "unsolved constraint: " <> pretty tree <> printCrumbs (stageT :: StageT s) crumbs
-          | otherwise    -> solve' True (term, goals)
+          | otherwise    -> solve' True (term, goals, failures)
+
+printTrace :: (Pretty (Annotated s (Constraint s)), Pretty (Annotation s (Requirement (Constraint s)))) => StageT s -> ([Annotated s (Constraint s)], Crumbs s) -> Colored String
+printTrace stage (trace, crumbs) = "unable to satisfy: "  <> pretty (last trace) <> derived <> printCrumbs stage crumbs where
+  derived = case trace of
+    c : _ : _ -> "\n  | derived from: " <> pretty c
+    _         -> Colored.Nil
 
 printCrumbs :: Pretty (Annotation s (Requirement (Constraint s))) => StageT s -> Crumbs s -> Colored String
 printCrumbs _ [] = Colored.Nil
@@ -157,7 +168,7 @@ printCrumbs _ (crumb:crumbs) = primary <> printCrumb crumb <> (if null crumbs th
   printCrumb (src, reason) = pretty reason <> maybe Colored.Nil (\src -> " at " <> pretty (show src)) src
 
 
-data TreeReduction m s = TreeContradiction [Annotated s (Constraint s)] | TreeProgress | TreeSolved (Solution m s) (Crumbs s) | TreeSkip
+data TreeReduction m s = TreeContradiction [Annotated s (Constraint s)] (Crumbs s) | TreeProgress | TreeSolved (Solution m s) (Crumbs s) | TreeSkip
 
 noskip :: TreeReduction m s -> TreeReduction m s
 noskip TreeSkip = TreeProgress
@@ -183,8 +194,8 @@ reduceGoals state reduce = \case
         Just tree -> [Goal crumbs tree]
         Nothing   -> []
     case r1 of
-      TreeContradiction trace
-        -> lift $ throw $ printTrace trace
+      TreeContradiction trace _
+        -> return (goals, TreeContradiction trace crumbs)
       TreeProgress -> do
         (goals, r2) <- reduceGoals state reduce goals
         return (goal ++ goals, noskip r2)
@@ -193,12 +204,6 @@ reduceGoals state reduce = \case
       TreeSkip ->  do
         (goals, r2) <- reduceGoals state reduce goals
         return (goal ++ goals, r2)
-    where
-      printTrace :: [Annotated s c] -> Colored String
-      printTrace trace = "unable to satisfy: "  <> pretty (last trace) <> derived <> printCrumbs (stageT :: StageT s) crumbs where
-        derived = case trace of
-          c : _ : _ -> "\n  | derived from: " <> pretty c
-          _         -> Colored.Nil
 
 
 reduceTree :: forall s c m st.
@@ -225,7 +230,7 @@ reduceTree state reduce tree = case tree of
           -- leaf case (the constraint has not yet been reduced)
           r1 <- reduce constraint
           case r1 of
-            Contradiction -> return (Just tree, TreeContradiction [constraint])
+            Contradiction -> return (Just tree, TreeContradiction [constraint] [])
             Progress (Just solution) subgoals -> case subgoals of
               [] -> return (Nothing, TreeSolved solution undefined)
               _  -> return (Just (subgoalsToTree subgoals), TreeSolved solution undefined)
@@ -244,8 +249,8 @@ reduceTree state reduce tree = case tree of
           (subtrees, r1) <- foldM combine ([], TreeSkip) subtrees
           let
             r2 = case r1 of
-              TreeContradiction trace -> TreeContradiction (constraint:trace)
-              _                       -> r1
+              TreeContradiction trace crumbs -> TreeContradiction (constraint:trace) crumbs
+              _                              -> r1
           let
             tree = case subtrees of
               [] -> Nothing
@@ -254,10 +259,10 @@ reduceTree state reduce tree = case tree of
   where
     combine :: ([Tree s], TreeReduction m s) -> Tree s -> m ([Tree s], TreeReduction m s)
     combine (subtrees, r1) subtree = case r1 of
-      TreeContradiction _ -> return (subtree : subtrees, r1)
-      TreeSolved _ _      -> return (subtree : subtrees, r1)
-      TreeSkip            -> reduceNext id
-      TreeProgress        -> reduceNext noskip
+      TreeContradiction _ _ -> return (subtree : subtrees, r1)
+      TreeSolved _ _        -> return (subtree : subtrees, r1)
+      TreeSkip              -> reduceNext id
+      TreeProgress          -> reduceNext noskip
       where
         reduceNext f = do
           (subtree', r2) <- reduceTree state reduce subtree

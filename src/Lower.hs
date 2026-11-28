@@ -1,6 +1,3 @@
-{-# LANGUAGE TypeFamilies         #-}
-{-# LANGUAGE UndecidableInstances #-}
-
 module Lower
   ( run
   , Lowering
@@ -11,14 +8,11 @@ import           Introspect
 import qualified Lower.Lift         as Lift
 import qualified Lower.Linearize    as Linearize
 import qualified Lower.Monomorphize as Monomorphize
+import           Lower.State        (Lowering)
 import           Praxis
 import           Stage
 import           Term
 
-
-type family Lowering a where
-  Lowering Program = Annotated Typed Program
-  Lowering Exp     = (Annotated Typed Program, Annotated Typed Exp)
 
 run :: IsTerm a => Annotated Typed a -> Praxis (Lowering a)
 run term = do

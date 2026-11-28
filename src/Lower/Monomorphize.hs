@@ -1,7 +1,5 @@
-{-# LANGUAGE DataKinds            #-}
-{-# LANGUAGE TemplateHaskell      #-}
-{-# LANGUAGE TypeFamilies         #-}
-{-# LANGUAGE UndecidableInstances #-}
+{-# LANGUAGE DataKinds       #-}
+{-# LANGUAGE TemplateHaskell #-}
 
 module Lower.Monomorphize
   ( run
@@ -48,11 +46,7 @@ emptyMonoLocal = MonoLocal
 
 type MonoM = StateT MonoLocal Praxis
 
-type family Monomorphization a where
-  Monomorphization Program = Annotated Typed Program
-  Monomorphization Exp     = (Annotated Typed Program, Annotated Typed Exp)
-
-run :: IsTerm a => Annotated Typed a -> Praxis (Monomorphization a)
+run :: IsTerm a => Annotated Typed a -> Praxis (Lowering a)
 run term = case typeof (view value term) of
 
   ProgramT -> do

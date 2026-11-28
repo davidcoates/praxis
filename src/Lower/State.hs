@@ -1,7 +1,10 @@
-{-# LANGUAGE TemplateHaskell #-}
+{-# LANGUAGE TemplateHaskell      #-}
+{-# LANGUAGE TypeFamilies         #-}
+{-# LANGUAGE UndecidableInstances #-}
 
 module Lower.State
-  ( State(..)
+  ( Lowering
+  , State(..)
   , specializations
   , dataSpecializations
   , polyDecls
@@ -17,6 +20,10 @@ import           Term
 import           Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 
+
+type family Lowering a where
+  Lowering Program = Annotated Typed Program
+  Lowering Exp     = (Annotated Typed Program, Annotated Typed Exp)
 
 data State = State
   { _specializations     :: Map (Name, [Annotated Typed Type]) Name

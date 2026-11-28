@@ -19,8 +19,8 @@ import qualified Data.Set         as Set
 
 run :: IsTerm a => Annotated Kinded a -> KindM (Annotated Kinded a)
 run term = do
-  term <- solve kindSolveLocal reduce term
-  tryDefault term
+  resolve <- solve kindSolveLocal reduce
+  tryDefault (sub resolve term)
 
 reduce :: Disambiguating (Reducer KindM Kinded)
 reduce disambiguate (a :< constraint) = case constraint of

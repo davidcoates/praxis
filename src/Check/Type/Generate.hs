@@ -4,7 +4,7 @@ module Check.Type.Generate
 
 import           Check.State
 import           Check.Type.Instance (isInstance)
-import           Check.Type.Solve    (assuming)
+import           Check.Type.Solve    (assuming, normalize)
 import           Check.Type.State
 import           Common
 import           Inbuilts            (capture, copy, drop, integral)
@@ -136,6 +136,7 @@ scope src block = do
 require :: Annotated Typed (Requirement TypeConstraint) -> TypeM ()
 require requirement = do
   assumptions' <- use (typeSolveLocal . assumptions)
+  requirement <- normalize requirement
   typeSolveLocal . requirements %= Set.insert (assumptions', requirement)
 
 requires :: [Annotated Typed (Requirement TypeConstraint)] -> TypeM ()

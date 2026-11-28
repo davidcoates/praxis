@@ -30,19 +30,10 @@ liftUpdate l f = lift (use l) >>= f >>= lift . (l .=)
 
 run :: IsTerm a => Annotated Typed a -> TypeM (Annotated Typed a)
 run term = do
-  -- TODO pretty ugly to do this here
-  liftUpdate (checkState . typeState . varEnv) (traverse (second normalize))
-  liftUpdate (checkState . typeState . conEnv) (traverse normalize)
-  modifyM (typeSolveLocal . requirements) (fmap Set.fromList . traverse normalizeRequirement . Set.toList)
-  term <- normalize term
-  term <- solve typeSolveLocal reduce term
-  term <- tryDefault term
-  return term
-  where
-    normalizeRequirement (assumptions', requirement) = do
-      assumptions' <- normalizeSet assumptions'
-      requirement <- saveOver (typeSolveLocal . assumptions) (const assumptions') (normalize requirement)
-      return (assumptions', requirement)
+  resolve <- solve typeSolveLocal reduce
+  rewriteEnvs resolve
+  term <- normalize (sub resolve term)
+  tryDefault term
 
 assertNormalized :: (IsTerm a, Eq (a Typed))  => Annotated Typed a -> TypeM ()
 assertNormalized term = do
@@ -254,10 +245,12 @@ solved resolve = solvedWithSubgoals resolve []
 
 -- note: assumption is the subgoals are not affected by the solution
 solvedWithSubgoals :: Resolver Typed -> [Subgoal Typed] -> TypeM (Reduction TypeM Typed)
-solvedWithSubgoals resolve subgoals = do
+solvedWithSubgoals resolve subgoals = return (Progress (Just (resolve, normalize)) subgoals)
+
+rewriteEnvs :: Resolver Typed -> TypeM ()
+rewriteEnvs resolve = do
   liftUpdate (checkState . typeState . varEnv) (traverse (second (normalize . sub resolve)))
   liftUpdate (checkState . typeState . conEnv) (traverse (normalize . sub resolve))
-  return (Progress (Just (resolve, normalize)) subgoals)
 
 are :: [(Name, Type Typed)] -> Resolver Typed
 are ops = embedSub f where
@@ -293,9 +286,6 @@ removeTypeOp :: Annotated Typed Type -> Annotated Typed Type -> Annotated Typed 
 removeTypeOp op1 op2  = contractTypeOps (expandTypeOps op1 `Set.difference` expandTypeOps op2)
 
 -- Term normalizer (after a substitution is applied)
-normalizeSet :: (Ord (Annotated Typed a), IsTerm a) => Set (Annotated Typed a) -> TypeM (Set (Annotated Typed a))
-normalizeSet set = Set.fromList <$> traverse normalize (Set.toList set)
-
 normalize :: Normalizer TypeM Typed
 normalize (a :< x) = case typeof x of
 
@@ -385,8 +375,10 @@ tryDefault term = do
   case defaultTypeOps of
     [] -> return term
     _  -> do
-      Progress (Just (resolve, normalize)) _ <- solved (are defaultTypeOps)
-      (normalize . sub resolve) term
+      let resolve :: Resolver Typed
+          resolve = are defaultTypeOps
+      rewriteEnvs resolve
+      normalize (sub resolve term)
 
   where
     sourceOf :: Name -> Maybe Source

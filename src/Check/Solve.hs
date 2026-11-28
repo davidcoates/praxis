@@ -86,9 +86,9 @@ instance Pretty c => Pretty (TreeT c) where
 instance Pretty (TreeT c) => Pretty (GoalT x c) where
   pretty (Goal _ tree) = pretty tree
 
-solve :: forall s c a m st.
-  ( IsTerm a
-  , IsStage s
+-- | Solves the requirements, returning the composition of the solutions found (to be applied to the term and environments).
+solve :: forall s c m st.
+  ( IsStage s
   , Ord (c s)
   , IsTerm c
   , IsTerm (Requirement c)
@@ -96,29 +96,32 @@ solve :: forall s c a m st.
   , Ord (Annotation s (Requirement c))
   , Constraint s ~ c
   , m ~ StateT st Praxis
-  ) => Lens' st (Constraints s) -> Disambiguating (Reducer m s) -> Annotated s a -> m (Annotated s a)
+  ) => Lens' st (Constraints s) -> Disambiguating (Reducer m s) -> m (Resolver s)
 
-solve state reduce term = do
+solve state reduce = do
   requirements' <- Set.toList <$> use (state . requirements)
   let goals = [ Goal [(src, reason)] (foldr Assume (Branch constraint []) (Set.toList assumptions')) | (assumptions', (src, reason) :< Requirement constraint) <- requirements' ]
-  solve' False (term, goals, [])
+  solve' False (\_ -> Nothing, goals, [])
   where
-    solve' :: Bool -> (Annotated s a, [Goal s], [([Annotated s c], Crumbs s)]) -> m (Annotated s a)
+    solve' :: Bool -> (Resolver s, [Goal s], [([Annotated s c], Crumbs s)]) -> m (Resolver s)
     solve' _ (_, [], failure : _) = lift $ throw $ printTrace (stageT :: StageT s) failure
-    solve' _ (term, [], [])       = return term
-    solve' disambiguate (term, goals, failures) = do
+    solve' _ (resolved, [], [])   = return resolved
+    solve' disambiguate (resolved, goals, failures) = do
       (goals, reduction) <- reduceGoals state (reduce disambiguate) goals
       case reduction of
 
         TreeContradiction trace crumbs
-          -> solve' False (term, goals, failures ++ [(trace, crumbs)])
+          -> solve' False (resolved, goals, failures ++ [(trace, crumbs)])
 
         TreeProgress
-          -> solve' False (term, goals, failures)
+          -> solve' False (resolved, goals, failures)
 
         TreeSolved (resolve, normalize) crumbs2
           -> do
             let
+              resolved' :: Resolver s
+              resolved' x = maybe (resolve x) (Just . sub resolve) (resolved x)
+
               rewrite :: forall a. (IsTerm a, IsStage s) => Annotated s a -> m (Annotated s a)
               rewrite = normalize . sub resolve
 
@@ -147,16 +150,15 @@ solve state reduce term = do
               rewriteFailure :: ([Annotated s c], Crumbs s) -> m ([Annotated s c], Crumbs s)
               rewriteFailure (trace, crumbs) = (, crumbs) <$> traverse (recurse rewrite) trace
 
-            term <- rewrite term
             goals <- traverse rewriteGoal goals
             failures <- traverse rewriteFailure failures
-            solve' False (term, goals, failures)
+            solve' False (resolved', goals, failures)
 
         TreeSkip
           | disambiguate, failure : _ <- failures -> lift $ throw $ printTrace (stageT :: StageT s) failure
           | disambiguate -> let Goal crumbs tree : _ = goals in
               lift $ throw $ "unsolved constraint: " <> pretty tree <> printCrumbs (stageT :: StageT s) crumbs
-          | otherwise    -> solve' True (term, goals, failures)
+          | otherwise    -> solve' True (resolved, goals, failures)
 
 printTrace :: (Pretty (Annotated s (Constraint s)), Pretty (Annotation s (Requirement (Constraint s)))) => StageT s -> ([Annotated s (Constraint s)], Crumbs s) -> Colored String
 printTrace stage (trace, crumbs) = "unable to satisfy: "  <> pretty (last trace) <> derived <> printCrumbs stage crumbs where

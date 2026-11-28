@@ -17,12 +17,12 @@ import           Data.Set         (Set)
 import qualified Data.Set         as Set
 
 
-run :: IsTerm a => Annotated Kinded a -> KindM (Annotated Kinded a)
+run :: IsTerm a => Kinded a -> KindM (Kinded a)
 run term = do
   resolve <- solve kindSolveLocal reduce
   tryDefault (sub resolve term)
 
-reduce :: Disambiguating (Reducer KindM Kinded)
+reduce :: Disambiguating (Reducer KindM KindedS)
 reduce disambiguate (a :< constraint) = case constraint of
 
   KindIsEq kind1 kind2 | kind1 == kind2 -> return tautology
@@ -61,7 +61,7 @@ reduce disambiguate (a :< constraint) = case constraint of
 
   _ -> return contradiction
 
-kindUnis :: forall a. IsTerm a => Annotated Kinded a -> Set Name
+kindUnis :: forall a. IsTerm a => Kinded a -> Set Name
 kindUnis = extract (embedMonoid f) where
   f (_ :< kind) = case kind of
     KindUni n -> Set.singleton n
@@ -69,20 +69,20 @@ kindUnis = extract (embedMonoid f) where
 
 
 -- Rewrite helpers
-solved :: Resolver Kinded -> KindM (Reduction KindM Kinded)
+solved :: Resolver KindedS -> KindM (Reduction KindM KindedS)
 solved resolve = do
   lift $ checkState . kindState . typeConEnv %= fmap (sub resolve)
   typeVarEnvLocal %= fmap (over second (sub resolve))
   return (solution (resolve, pure))
 
-is :: Name -> Kind Kinded -> Resolver Kinded
+is :: Name -> Kind KindedS -> Resolver KindedS
 is n kind = embedSub f where
   f (a :< x) = case x of
     KindUni n' -> if n == n' then Just (a :< kind) else Nothing
     _          -> Nothing
 
 -- Check for undetermined unification variables, default them where possible
-tryDefault :: IsTerm a => Annotated Kinded a -> KindM (Annotated Kinded a)
+tryDefault :: IsTerm a => Kinded a -> KindM (Kinded a)
 tryDefault term@((src, _) :< _) = do
 
   -- TODO could just be a warning, and default to Type?

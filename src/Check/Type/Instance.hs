@@ -15,7 +15,6 @@ module Check.Type.Instance
 import           Check.State
 import           Common
 import           Print           ()
-import           Stage
 import           Term
 
 import qualified Data.Map.Strict as Map
@@ -54,7 +53,7 @@ truthIf c a b
   | otherwise                    = Variable
 
 -- | Whether a type operator is a reference (as opposed to the identity).
-isRef :: Annotated Typed Type -> Truth
+isRef :: Typed Type -> Truth
 isRef op = case view value op of
   TypeIdentityOp -> No
   TypeRef _      -> Yes
@@ -75,10 +74,10 @@ unapplyTypeCon = go [] where
 -- | Resolve whether a type is an instance, from the instance environment and a set of assumed constraints.
 -- The answer is 'Variable' for a type variable with no matching assumption, and 'Unknown' if a unification variable is involved.
 -- Recursive data types are handled coinductively.
-resolveInstance :: InstanceEnv -> Set (Annotated Typed TypeConstraint) -> TypeInstance -> Annotated Typed Type -> Truth
+resolveInstance :: InstanceEnv -> Set (Typed TypeConstraint) -> TypeInstance -> Typed Type -> Truth
 resolveInstance env assumptions = go Set.empty where
 
-  go :: Set (TypeInstance, Annotated Typed Type) -> TypeInstance -> Annotated Typed Type -> Truth
+  go :: Set (TypeInstance, Typed Type) -> TypeInstance -> Typed Type -> Truth
   go seen cls ty
     | unsourced (TypeIsInstance cls ty) `Set.member` assumptions = Yes
     | (cls, ty) `Set.member` seen = Yes
@@ -103,5 +102,5 @@ resolveInstance env assumptions = go Set.empty where
         _                       -> error "resolveInstance: unexpected constraint"
 
 -- | Whether a closed (monomorphic) type is an instance.
-isInstance :: InstanceEnv -> TypeInstance -> Annotated Typed Type -> Bool
+isInstance :: InstanceEnv -> TypeInstance -> Typed Type -> Bool
 isInstance env cls ty = resolveInstance env Set.empty cls ty == Yes

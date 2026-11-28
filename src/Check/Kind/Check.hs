@@ -8,10 +8,9 @@ import           Check.Kind.State
 import           Common
 import           Introspect
 import           Praxis
-import           Stage
 import           Term
 
-run :: IsTerm a => Annotated Bare a -> Praxis (Annotated Kinded a)
+run :: IsTerm a => Bare a -> Praxis (Kinded a)
 run term = do
   context .= "kind check"
   (term, _) <- runStateT (Generate.run term >>= Solve.run) emptyKindLocal

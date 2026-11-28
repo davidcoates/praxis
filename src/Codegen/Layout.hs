@@ -50,7 +50,7 @@ import           Prelude             hiding (null)
 
 -- | A canonical form of a type: identity views are stripped, references are made anonymous, and applications of
 -- polymorphic data types are resolved to their monomorphic instances. Canonical types are used as cache keys.
-canonType :: Type' -> Builder Type'
+canonType :: Typed Type -> Builder (Typed Type)
 canonType ty = case view value ty of
   TypeApplyOp op t -> case isRef op of
     Yes -> (\t' -> unsourced (TypeApplyOp canonicalRef t')) <$> canonType t
@@ -78,7 +78,7 @@ canonType ty = case view value ty of
     canonicalRef = unsourced (TypeRef (mkName "r"))
 
 -- | Whether a type is a reference.
-isRefType :: Type' -> Bool
+isRefType :: Typed Type -> Bool
 isRefType ty = case view value ty of
   TypeApplyOp op _ -> isRef op == Yes
   _                -> False
@@ -98,11 +98,11 @@ intInfo n = case nameString n of
   "USize" -> Just (64, False)
   _       -> Nothing
 
-typeName :: Type' -> String
+typeName :: Typed Type -> String
 typeName = unwords . words . fold . pretty
 
 -- | The LLVM type of a Praxis type.
-lowerType :: Type' -> Builder Ty
+lowerType :: Typed Type -> Builder Ty
 lowerType ty = canonType ty >>= go where
   go t = case view value t of
     TypeApplyOp _ t' -> go t'
@@ -138,10 +138,10 @@ lookupData n = use dataTypes >>= \ds -> case Map.lookup n ds of
   Nothing -> codegenError ("unknown data type " ++ nameString n)
 
 -- | The tag and payload type of each constructor that has a payload.
-payloads :: DataInfo -> [(Int, Type')]
+payloads :: DataInfo -> [(Int, Typed Type)]
 payloads d = [ (i, payload) | (i, (_, Just payload)) <- zip [0..] (dataCons d) ]
 
-lookupCon :: Name -> Builder (ConInfo, DataInfo, Maybe Type')
+lookupCon :: Name -> Builder (ConInfo, DataInfo, Maybe (Typed Type))
 lookupCon n = use conInfos >>= \cs -> case Map.lookup n cs of
   Just c -> do
     d <- lookupData (conData c)
@@ -153,12 +153,12 @@ data Shape
   = Scalar
   | Reference
   | FunctionShape
-  | PairOf Type' Type'
+  | PairOf (Typed Type) (Typed Type)
   | Data Name DataInfo
-  | ArrayOf Type'
+  | ArrayOf (Typed Type)
   | StringShape
 
-shape :: Type' -> Builder Shape
+shape :: Typed Type -> Builder Shape
 shape t = case view value t of
   TypeApplyOp _ _ -> return Reference
   TypeUnit        -> return Scalar
@@ -173,7 +173,7 @@ shape t = case view value t of
   _ -> codegenError ("unexpected type " ++ typeName t)
 
 -- | Whether copying and dropping a value of the (canonical) type does nothing.
-trivial :: Type' -> Builder Bool
+trivial :: Typed Type -> Builder Bool
 trivial t = shape t >>= \case
   Scalar     -> return True
   Reference  -> return True
@@ -196,7 +196,7 @@ extract :: Ty -> Operand -> Int -> Builder Operand
 extract ty v i = instr ty (ExtractValue v [i])
 
 -- | Copy a value of the given type (which must be Copy).
-copyValue :: Type' -> Operand -> Builder Operand
+copyValue :: Typed Type -> Operand -> Builder Operand
 copyValue ty v = do
   t <- canonType ty
   triv <- trivial t
@@ -214,7 +214,7 @@ copyValue ty v = do
       instr lt (Call lt (global fn) [v])
     _ -> codegenError ("copy of non-copyable type " ++ typeName t)
 
-copyFunction :: DataInfo -> Type' -> Builder String
+copyFunction :: DataInfo -> Typed Type -> Builder String
 copyFunction d t = cached copyFns t ("copy " ++ typeName t) $ \name -> do
   lt <- dataLayout d
   defineFunction name lt [lt] $ \[v] -> do
@@ -238,7 +238,7 @@ copyFunction d t = cached copyFns t ("copy " ++ typeName t) $ \name -> do
     terminate (Ret r)
 
 -- | Drop a value of the given type (which must be Drop).
-dropValue :: Type' -> Operand -> Builder ()
+dropValue :: Typed Type -> Operand -> Builder ()
 dropValue ty v = do
   t <- canonType ty
   triv <- trivial t
@@ -257,7 +257,7 @@ dropValue ty v = do
     StringShape -> runtimeCall_ "praxis_free" [v]
     _ -> return ()
 
-dropFunction :: DataInfo -> Type' -> Builder String
+dropFunction :: DataInfo -> Typed Type -> Builder String
 dropFunction d t = cached dropFns t ("drop " ++ typeName t) $ \name -> do
   lt <- dataLayout d
   let Struct fields = lt
@@ -293,7 +293,7 @@ dropFunction d t = cached dropFns t ("drop " ++ typeName t) $ \name -> do
       newBlock end
       terminate RetVoid
 
-dropArrayFunction :: Type' -> Type' -> Builder String
+dropArrayFunction :: Typed Type -> Typed Type -> Builder String
 dropArrayFunction elemTy t = cached dropFns t ("drop " ++ typeName t) $ \name -> do
   et <- lowerType elemTy
   triv <- canonType elemTy >>= trivial
@@ -340,7 +340,7 @@ loadField layout p i = do
 -- * Show
 
 -- | Print a value in the same format as the interpreter's 'show'.
-showValue :: Type' -> Operand -> Builder ()
+showValue :: Typed Type -> Operand -> Builder ()
 showValue ty v = do
   t <- canonType ty
   shape t >>= \case
@@ -373,7 +373,7 @@ showValue ty v = do
   where
     lit s = cString s >>= \p -> runtimeCall_ "praxis_show_lit" [p]
 
-showDataFunction :: DataInfo -> Type' -> Builder String
+showDataFunction :: DataInfo -> Typed Type -> Builder String
 showDataFunction d t = cached showFns t ("show " ++ typeName t) $ \name -> do
   lt <- dataLayout d
   let Struct fields = lt
@@ -400,7 +400,7 @@ showDataFunction d t = cached showFns t ("show " ++ typeName t) $ \name -> do
     newBlock end
     terminate RetVoid
 
-showArrayFunction :: Type' -> Type' -> Builder String
+showArrayFunction :: Typed Type -> Typed Type -> Builder String
 showArrayFunction elemTy t = cached showFns t ("show " ++ typeName t) $ \name -> do
   et <- lowerType elemTy
   defineFunction name Void [Ptr] $ \[arr] -> do
@@ -427,7 +427,7 @@ closureLayout caps = Struct (closureHeader ++ caps)
 
 -- | The code of a closure over a known function: unpacks (copies of) the captures from the environment and calls
 -- the function with the uncurried argument.
-thunk :: Known -> Type' -> [Type'] -> Builder String
+thunk :: Known -> Typed Type -> [Typed Type] -> Builder String
 thunk k closureArg capTys = do
   canon <- mapM canonType capTys
   cached thunks (knownSym k, canon) ("thunk " ++ knownSym k) $ \name -> do
@@ -460,7 +460,7 @@ nestValues (v : vs) = do
   instr ty (InsertValue p rest [1])
 
 -- | The finalizer for an environment with the given capture types, or null if there is nothing to do.
-dropEnv :: [Type'] -> Builder Operand
+dropEnv :: [Typed Type] -> Builder Operand
 dropEnv capTys = do
   canon <- mapM canonType capTys
   triv <- and <$> mapM trivial canon
@@ -475,7 +475,7 @@ dropEnv capTys = do
 
 -- | Allocate a closure over a known function, moving the captured values in to it. The type is the closure's
 -- argument.
-makeClosure :: Known -> Type' -> [(Type', Operand)] -> Builder Operand
+makeClosure :: Known -> Typed Type -> [(Typed Type, Operand)] -> Builder Operand
 makeClosure k closureArg caps = do
   let capTys = map fst caps
   capLTys <- mapM lowerType capTys
@@ -498,14 +498,14 @@ staticClosure k = do
   return (global name)
 
 -- | Call a closure, consuming it.
-callClosure :: Type' -> Operand -> Operand -> Builder Operand
+callClosure :: Typed Type -> Operand -> Operand -> Builder Operand
 callClosure retTy c arg = do
   r <- callClosureBorrowed retTy c arg
   release c
   return r
 
 -- | Call a closure without consuming it.
-callClosureBorrowed :: Type' -> Operand -> Operand -> Builder Operand
+callClosureBorrowed :: Typed Type -> Operand -> Operand -> Builder Operand
 callClosureBorrowed retTy c arg = do
   rt <- lowerType retTy
   code <- loadField (Struct closureHeader) c 1

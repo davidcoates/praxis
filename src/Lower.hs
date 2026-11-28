@@ -10,11 +10,10 @@ import qualified Lower.Linearize    as Linearize
 import qualified Lower.Monomorphize as Monomorphize
 import           Lower.State        (Lowering)
 import           Praxis
-import           Stage
 import           Term
 
 
-run :: IsTerm a => Annotated Typed a -> Praxis (Lowering a)
+run :: IsTerm a => Typed a -> Praxis (Lowering a)
 run term = do
   context .= "lower"
   case typeof (view value term) of

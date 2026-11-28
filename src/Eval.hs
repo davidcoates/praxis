@@ -12,9 +12,7 @@ import           Eval.Value        (Value, integerToValue, valueToInteger)
 import qualified Eval.Value        as Value
 import           Introspect
 import           Praxis
-import           Stage
-import qualified Term
-import           Term              hiding (Annotated (..))
+import           Term
 
 
 import           Control.Monad     (replicateM)
@@ -22,13 +20,11 @@ import           Control.Monad.Fix (mfix)
 import           Data.Maybe        (mapMaybe)
 
 
-type Annotated a = Term.Annotated Typed a
-
 type family Evaluation a where
   Evaluation Exp = Value
   Evaluation _   = ()
 
-run :: IsTerm a => Annotated a -> Praxis (Evaluation a)
+run :: IsTerm a => Typed a -> Praxis (Evaluation a)
 run term = context .= "evaluate" >> eval term
 
 runMain :: Praxis ()
@@ -42,13 +38,13 @@ runMain = do
       f Value.Unit
       return ()
 
-eval :: IsTerm a => Annotated a -> Praxis (Evaluation a)
+eval :: IsTerm a => Typed a -> Praxis (Evaluation a)
 eval term = ($ term) $ case typeof (view value term) of
   ProgramT -> evalProgram
   ExpT     -> evalExp
   _        -> error "Eval.eval: unexpected term type"
 
-evalProgram :: Annotated Program -> Praxis ()
+evalProgram :: Typed Program -> Praxis ()
 evalProgram (_ :< Program decls) = traverse evalDecl decls >> return ()
 
 -- | A helper for decls, irrefutably matching the [b] argument
@@ -61,7 +57,7 @@ irrefMapM f as bs = case as of
       cs <- irrefMapM f as bs
       return (c : cs)
 
-evalDecl :: Annotated Decl -> Praxis ()
+evalDecl :: Typed Decl -> Praxis ()
 evalDecl (_ :< decl) = case decl of
 
   DeclRec decls -> do
@@ -84,7 +80,7 @@ evalDecl (_ :< decl) = case decl of
   DeclType _ -> return ()
 
 
-evalDeclTerm :: Annotated DeclTerm -> Praxis ()
+evalDeclTerm :: Typed DeclTerm -> Praxis ()
 evalDeclTerm (_ :< decl) = case decl of
 
   DeclTermVar name _ exp -> do
@@ -101,7 +97,7 @@ lookupValue src name = do
      Just val -> return val
      Nothing  -> throwAt src ("unknown variable " <> pretty name)
 
-evalExp :: Annotated Exp -> Praxis Value
+evalExp :: Typed Exp -> Praxis Value
 evalExp ((src, ty) :< exp) = case exp of
 
   Apply f x -> do
@@ -176,7 +172,7 @@ evalExp ((src, ty) :< exp) = case exp of
     evalExp exp
 
 
-evalInbuilt :: Inbuilt -> [Annotated Type] -> Praxis Value
+evalInbuilt :: Inbuilt -> [Typed Type] -> Praxis Value
 evalInbuilt inbuilt tys = return $ case inbuilt of
   InbuiltAdd      -> liftIII (+)
   InbuiltSubtract -> liftIII (-)
@@ -211,13 +207,13 @@ evalInbuilt inbuilt tys = return $ case inbuilt of
     liftIII f = Value.Fn (\(Value.Pair x y) -> return (con (f (decon x) (decon y))))
     liftIIB f = Value.Fn (\(Value.Pair x y) -> return (Value.Bool (f (decon x) (decon y))))
 
-evalSwitch :: Maybe Source -> [(Annotated Exp, Annotated Exp)] -> Praxis Value
+evalSwitch :: Maybe Source -> [(Typed Exp, Typed Exp)] -> Praxis Value
 evalSwitch src [] = throwAt src ("inexhaustive switch" :: String)
 evalSwitch src ((condExp,bodyExp):alts) = do
   Value.Bool cond <- evalExp condExp
   if cond then evalExp bodyExp else evalSwitch src alts
 
-evalCase :: Maybe Source -> Value -> [(Annotated Pat, Annotated Exp)] -> Praxis Value
+evalCase :: Maybe Source -> Value -> [(Typed Pat, Typed Exp)] -> Praxis Value
 evalCase src val [] = throwAt src ("no matching pattern for value " <> pretty (show val))
 evalCase src val ((pat,exp):alts) = case tryMatch val pat of
   Just doMatch -> save (evalState . valueEnv) $ do
@@ -226,17 +222,17 @@ evalCase src val ((pat,exp):alts) = case tryMatch val pat of
   Nothing ->
     evalCase src val alts
 
-forceMatch :: Maybe Source -> Value -> Annotated Pat -> Praxis ()
+forceMatch :: Maybe Source -> Value -> Typed Pat -> Praxis ()
 forceMatch src val pat = case tryMatch val pat of
   Just doMatch -> doMatch
   Nothing -> throwAt src ("no matching pattern for value " <> pretty (show val))
 
-evalBind :: Annotated Bind -> Praxis ()
+evalBind :: Typed Bind -> Praxis ()
 evalBind ((src, _) :< Bind pat exp) = do
   exp <- evalExp exp
   forceMatch src exp pat
 
-tryMatch :: Value -> Annotated Pat -> Maybe (Praxis ())
+tryMatch :: Value -> Typed Pat -> Maybe (Praxis ())
 tryMatch val ((_, t) :< pat) = case pat of
 
   PatAt name pat

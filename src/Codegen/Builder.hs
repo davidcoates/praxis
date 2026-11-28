@@ -4,7 +4,6 @@
 -- far, the layout of the program's data types, and caches of generated helper functions.
 module Codegen.Builder
   ( Builder
-  , Type'
   , State
   , emptyState
   , runBuilder
@@ -52,7 +51,6 @@ module Codegen.Builder
 import           Codegen.IR
 import           Common
 import           Praxis                    hiding (fresh)
-import           Stage
 import           Term                      hiding (Op)
 
 import qualified Control.Monad.Trans.State as S
@@ -63,12 +61,10 @@ import qualified Data.Set                  as Set
 import           Prelude                   hiding (null)
 
 
-type Type' = Annotated Typed Type
-
 -- | A (monomorphic) data type: its constructors in tag order, with their payload types if they take an argument.
 data DataInfo = DataInfo
   { dataMode :: DataMode
-  , dataCons :: [(Name, Maybe Type')]
+  , dataCons :: [(Name, Maybe (Typed Type))]
   }
 
 -- | A data constructor: the data type it belongs to, and its tag.
@@ -80,8 +76,8 @@ data ConInfo = ConInfo
 -- | A known (top-level) function: its symbol, argument type and return type.
 data Known = Known
   { knownSym :: String
-  , knownArg :: Type'
-  , knownRet :: Type'
+  , knownArg :: Typed Type
+  , knownRet :: Typed Type
   }
 
 data State = State
@@ -96,15 +92,15 @@ data State = State
   , _dataTypes  :: Map Name DataInfo
   , _dataConMap :: Map Name ConInfo
   , _knownFns   :: Map Name Known
-  , _globalVals :: Map Name (String, Type')
-  , _isCopy     :: Type' -> Bool
-  , _copyFns    :: Map Type' String
-  , _dropFns    :: Map Type' String
-  , _showFns    :: Map Type' String
-  , _thunks     :: Map (String, [Type']) String
+  , _globalVals :: Map Name (String, Typed Type)
+  , _isCopy     :: Typed Type -> Bool
+  , _copyFns    :: Map (Typed Type) String
+  , _dropFns    :: Map (Typed Type) String
+  , _showFns    :: Map (Typed Type) String
+  , _thunks     :: Map (String, [Typed Type]) String
   , _statics    :: Map String String
-  , _dropEnvs   :: Map [Type'] String
-  , _inbuiltFns :: Map (Inbuilt, Type') Known
+  , _dropEnvs   :: Map [Typed Type] String
+  , _inbuiltFns :: Map (Inbuilt, Typed Type) Known
   , _strings    :: Map String String
   }
 

@@ -34,15 +34,13 @@ import           Control.Monad.State (evalStateT, get, put)
 import           Data.Monoid         (Any (..))
 
 
-type Type' = Annotated Typed Type
-
 -- | Whether a type can be copied.
-type IsCopy = Type' -> Bool
+type IsCopy = Typed Type -> Bool
 
 
 -- * Entry points
 
-run :: Annotated Typed Program -> Praxis (Annotated Typed Program)
+run :: Typed Program -> Praxis (Typed Program)
 run (_ :< Program decls) = do
   isCopy <- isCopyFromEnv
   decls' <- mapM (linearizeDecl isCopy) decls
@@ -50,7 +48,7 @@ run (_ :< Program decls) = do
   display "linearized program" result `ifFlag` debug
   return result
 
-runExp :: Annotated Typed Exp -> Praxis (Annotated Typed Exp)
+runExp :: Typed Exp -> Praxis (Typed Exp)
 runExp exp = do
   isCopy <- isCopyFromEnv
   result <- linearizeExp isCopy exp
@@ -65,7 +63,7 @@ isCopyFromEnv = do
 
 -- * Declarations
 
-linearizeDecl :: IsCopy -> Annotated Typed Decl -> Praxis (Annotated Typed Decl)
+linearizeDecl :: IsCopy -> Typed Decl -> Praxis (Typed Decl)
 linearizeDecl isCopy (a :< decl) = (a :<) <$> case decl of
   DeclTerm dt -> DeclTerm <$> linearizeDeclTerm isCopy dt
   DeclRec ds  -> DeclRec <$> mapM linearizeDeclRec ds
@@ -75,7 +73,7 @@ linearizeDecl isCopy (a :< decl) = (a :<) <$> case decl of
       DeclRecTerm dt -> DeclRecTerm <$> linearizeDeclTerm isCopy dt
       _              -> return dr
 
-linearizeDeclTerm :: IsCopy -> Annotated Typed DeclTerm -> Praxis (Annotated Typed DeclTerm)
+linearizeDeclTerm :: IsCopy -> Typed DeclTerm -> Praxis (Typed DeclTerm)
 linearizeDeclTerm isCopy (a :< dt) = (a :<) <$> case dt of
   DeclTermVar name qTy body -> DeclTermVar name qTy <$> linearizeExp isCopy body
   _                         -> return dt
@@ -84,7 +82,7 @@ linearizeDeclTerm isCopy (a :< dt) = (a :<) <$> case dt of
 -- * Expressions
 
 -- | Linearize every variable bound within the expression.
-linearizeExp :: IsCopy -> Annotated Typed Exp -> Praxis (Annotated Typed Exp)
+linearizeExp :: IsCopy -> Typed Exp -> Praxis (Typed Exp)
 linearizeExp isCopy ((src, ty) :< exp) = ((src, ty) :<) <$> case exp of
 
   Lambda pat body -> Lambda pat <$> (go body >>= scope pat)
@@ -104,25 +102,25 @@ linearizeExp isCopy ((src, ty) :< exp) = ((src, ty) :<) <$> case exp of
     alt (pat, body) = (pat,) <$> (go body >>= scope pat)
 
     -- The body is the scope of the variables bound by the pattern.
-    scope :: Annotated Typed Pat -> Annotated Typed Exp -> Praxis (Annotated Typed Exp)
+    scope :: Typed Pat -> Typed Exp -> Praxis (Typed Exp)
     scope pat body = foldM (\body (name, t) -> linearize isCopy name t body) body (patVars pat)
 
-    child :: forall a. IsTerm a => Annotated Typed a -> Praxis (Annotated Typed a)
+    child :: forall a. IsTerm a => Typed a -> Praxis (Typed a)
     child term = case typeof (view value term) of
       ExpT -> go term
       _    -> return term
 
 
 -- | Rewrite the scope of a variable so that it is consumed exactly once on every path.
-linearize :: IsCopy -> Name -> Type' -> Annotated Typed Exp -> Praxis (Annotated Typed Exp)
+linearize :: IsCopy -> Name -> Typed Type -> Typed Exp -> Praxis (Typed Exp)
 linearize isCopy x xTy = consume where
 
   copyable = isCopy xTy
 
   -- Whether the variable is used (on some path) within an expression.
-  used :: Annotated Typed Exp -> Bool
+  used :: Typed Exp -> Bool
   used = getAny . uses where
-    uses :: forall a. IsTerm a => Annotated Typed a -> Any
+    uses :: forall a. IsTerm a => Typed a -> Any
     uses term = case typeof (view value term) of
       ExpT -> case view value term of
         Var y          -> Any (y == x)
@@ -132,7 +130,7 @@ linearize isCopy x xTy = consume where
       _ -> getConst (recurseTerm (Const . uses) (view value term))
 
   -- Precondition: the variable is owned. Postcondition: the variable is consumed exactly once on every path.
-  consume :: Annotated Typed Exp -> Praxis (Annotated Typed Exp)
+  consume :: Typed Exp -> Praxis (Typed Exp)
   consume e@((src, ty) :< exp)
     | not (used e) = return (dropAfter x xTy e)
     | otherwise = ((src, ty) :<) <$> case exp of
@@ -163,7 +161,7 @@ linearize isCopy x xTy = consume where
         -- Everything else evaluates its children in order. The last child to use the variable consumes it.
         _ -> consumeLast exp
 
-  consumeSwitch :: [(Annotated Typed Exp, Annotated Typed Exp)] -> Praxis [(Annotated Typed Exp, Annotated Typed Exp)]
+  consumeSwitch :: [(Typed Exp, Typed Exp)] -> Praxis [(Typed Exp, Typed Exp)]
   consumeSwitch [] = return []
   consumeSwitch ((cond, body) : alts)
     | used body || any (\(c, b) -> used c || used b) alts = do
@@ -180,15 +178,15 @@ linearize isCopy x xTy = consume where
         return ((cond', body) : alts)
 
   -- The last child (in evaluation order) to use the variable consumes it, earlier ones retain it.
-  consumeLast :: Exp Typed -> Praxis (Exp Typed)
+  consumeLast :: Exp TypedS -> Praxis (Exp TypedS)
   consumeLast exp = evalStateT (recurseTerm step exp) 0 where
     flags = getConst (recurseTerm flag exp)
-    flag :: forall a. IsTerm a => Annotated Typed a -> Const [Bool] (Annotated Typed a)
+    flag :: forall a. IsTerm a => Typed a -> Const [Bool] (Typed a)
     flag child = case typeof (view value child) of
       ExpT -> Const [used child]
       _    -> Const []
     lastUse = length flags - 1 - length (takeWhile not (reverse flags))
-    step :: forall a. IsTerm a => Annotated Typed a -> StateT Int Praxis (Annotated Typed a)
+    step :: forall a. IsTerm a => Typed a -> StateT Int Praxis (Typed a)
     step child = case typeof (view value child) of
       ExpT -> do
         i <- get
@@ -197,7 +195,7 @@ linearize isCopy x xTy = consume where
       _ -> return child
 
   -- Precondition: the variable is owned. Postcondition: the variable is still owned on every path (i.e. every use is a copy).
-  retain :: Annotated Typed Exp -> Praxis (Annotated Typed Exp)
+  retain :: Typed Exp -> Praxis (Typed Exp)
   retain e@((src, ty) :< exp)
     | not (used e) = return e
     | otherwise = ((src, ty) :<) <$> case exp of
@@ -214,9 +212,9 @@ linearize isCopy x xTy = consume where
 
         _ -> retainAll exp
 
-  retainAll :: forall a. IsTerm a => a Typed -> Praxis (a Typed)
+  retainAll :: forall a. IsTerm a => a TypedS -> Praxis (a TypedS)
   retainAll = recurseTerm child where
-    child :: forall b. IsTerm b => Annotated Typed b -> Praxis (Annotated Typed b)
+    child :: forall b. IsTerm b => Typed b -> Praxis (Typed b)
     child term = case typeof (view value term) of
       ExpT -> retain term
       _    -> value retainAll term
@@ -225,15 +223,15 @@ linearize isCopy x xTy = consume where
 -- * Helpers
 
 -- | @e defer drop x@
-dropAfter :: Name -> Type' -> Annotated Typed Exp -> Annotated Typed Exp
+dropAfter :: Name -> Typed Type -> Typed Exp -> Typed Exp
 dropAfter x xTy e@((src, ty) :< _) = (src, ty) :< Defer e (inbuiltApply InbuiltDrop (unsourced TypeUnit) x xTy)
 
 -- | @copy x@
-copyOf :: Name -> Type' -> Annotated Typed Exp
+copyOf :: Name -> Typed Type -> Typed Exp
 copyOf x xTy = inbuiltApply InbuiltCopy xTy x xTy
 
 -- | Apply a polymorphic inbuilt (specialized to the type of the variable) to a variable.
-inbuiltApply :: Inbuilt -> Type' -> Name -> Type' -> Annotated Typed Exp
+inbuiltApply :: Inbuilt -> Typed Type -> Name -> Typed Type -> Typed Exp
 inbuiltApply inbuilt retTy x xTy = (Nothing, retTy) :< Apply fn ((Nothing, xTy) :< Var x) where
   fnTy = unsourced (TypeFn xTy retTy)
   fn = (Nothing, fnTy) :< Inbuilt inbuilt [xTy]

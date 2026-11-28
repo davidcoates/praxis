@@ -15,7 +15,7 @@ import           Stage
 
 
 data TypeLocal = TypeLocal
-  { _typeSolveLocal :: Constraints Typed
+  { _typeSolveLocal :: Constraints TypedS
   }
 
 makeLenses ''TypeLocal

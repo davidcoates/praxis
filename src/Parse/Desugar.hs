@@ -22,13 +22,13 @@ import qualified Data.Set        as Set
 import           Prelude         hiding (exp)
 
 
-run :: IsTerm a => Annotated Bare a -> Praxis (Annotated Bare a)
+run :: IsTerm a => Bare a -> Praxis (Bare a)
 run term = do
   term <- desugar term
   display "desugared term" term `ifFlag` debug
   return term
 
-desugar :: IsTerm a => Annotated Bare a -> Praxis (Annotated Bare a)
+desugar :: IsTerm a => Bare a -> Praxis (Bare a)
 desugar term = ($ term) $ case typeof (view value term) of
   BindT           -> auto
   DataConT        -> auto
@@ -42,18 +42,18 @@ desugar term = ($ term) $ case typeof (view value term) of
   TypeConstraintT -> auto
   ty              -> error (show ty)
   where
-    auto :: (IsTerm a, Annotation Bare a ~ Annotation Bare a) => Annotated Bare a -> Praxis (Annotated Bare a)
+    auto :: (IsTerm a, Annotation BareS a ~ Annotation BareS a) => Bare a -> Praxis (Bare a)
     auto = value (recurseTerm desugar)
 
 
-desugarProgram :: Annotated Bare Program -> Praxis (Annotated Bare Program)
+desugarProgram :: Bare Program -> Praxis (Bare Program)
 desugarProgram (a :< Program decls) = do
   decls <- (catMaybes <$> traverse desugarDecl decls) >>= coalesceDecls
   return (a :< Program decls)
 
-collectFreeVars :: Annotated Bare Exp -> Set Name
+collectFreeVars :: Bare Exp -> Set Name
 collectFreeVars x = collectFreeVars' x where
-  collectFreeVars' :: IsTerm a => Annotated Bare a -> Set Name
+  collectFreeVars' :: IsTerm a => Bare a -> Set Name
   collectFreeVars' (_ :< x) = case typeof x of
     ExpT -> case x of
       Var n -> Set.singleton n
@@ -66,7 +66,7 @@ collectFreeVars x = collectFreeVars' x where
 
 
 -- Helper for desugaring "&". It turns top-level VarRef into Var and returns the name of such variables
-desugarExpRef :: Annotated Bare Exp -> Praxis (Annotated Bare Exp, Set Name)
+desugarExpRef :: Bare Exp -> Praxis (Bare Exp, Set Name)
 desugarExpRef (a :< exp) = case exp of
 
   Sig exp ty -> do
@@ -86,7 +86,7 @@ desugarExpRef (a :< exp) = case exp of
     return (exp, Set.empty)
 
 
-desugarExp :: Annotated Bare Exp -> Praxis (Annotated Bare Exp)
+desugarExp :: Bare Exp -> Praxis (Bare Exp)
 desugarExp (a@(src, _) :< exp) = case exp of
 
   Apply f x -> do
@@ -106,7 +106,7 @@ desugarExp (a@(src, _) :< exp) = case exp of
       desugarExp (a :< Lambda (a :< PatVar arg) (a :< Case (a :< Var arg) alts))
 
     Do stmts -> desugarStmts stmts where
-      desugarStmts :: [Annotated Bare Stmt] -> Praxis (Annotated Bare Exp)
+      desugarStmts :: [Bare Stmt] -> Praxis (Bare Exp)
       desugarStmts [] = error "desugarStmts: empty do block"
       desugarStmts [stmt]
         | (_ :< StmtExp exp)   <- stmt = desugarExp exp
@@ -140,7 +140,7 @@ desugarExp (a@(src, _) :< exp) = case exp of
   _           -> (a :<) <$> recurseTerm desugar exp
 
 
-desugarOp :: Annotated Bare Op -> Praxis (Annotated Bare Op)
+desugarOp :: Bare Op -> Praxis (Bare Op)
 desugarOp op@(a@(src, _) :< Op parts) = do
 
   let
@@ -154,7 +154,7 @@ desugarOp op@(a@(src, _) :< Op parts) = do
   return (a :< Op parts)
 
 
-desugarPrec :: Annotated Bare Prec -> Praxis (Annotated Bare Prec)
+desugarPrec :: Bare Prec -> Praxis (Bare Prec)
 desugarPrec (a@(src, _) :< Prec ord op) = do
 
   op <- desugarOp op
@@ -166,7 +166,7 @@ desugarPrec (a@(src, _) :< Prec ord op) = do
   return (a :< Prec ord op)
 
 
-desugarOpRules :: Annotated Bare Op -> Annotated Bare OpRules -> Praxis (Maybe Assoc, [Annotated Bare Prec])
+desugarOpRules :: Bare Op -> Bare OpRules -> Praxis (Maybe Assoc, [Bare Prec])
 desugarOpRules op ((src, _) :< OpRules rules) = do
 
     let (assocs, precs) = partitionEithers rules
@@ -178,7 +178,7 @@ desugarOpRules op ((src, _) :< OpRules rules) = do
     return (listToMaybe assocs, precs)
 
 
-desugarDecl :: Annotated Bare Decl -> Praxis (Maybe (Annotated Bare Decl))
+desugarDecl :: Bare Decl -> Praxis (Maybe (Bare Decl))
 desugarDecl (a@(src, _) :< decl) = case decl of
 
   DeclRec decls -> do
@@ -217,7 +217,7 @@ desugarDecl (a@(src, _) :< decl) = case decl of
     return $ Just (a :< DeclType decl)
 
 
-desugarDeclRec :: Annotated Bare DeclRec -> Praxis (Annotated Bare DeclRec)
+desugarDeclRec :: Bare DeclRec -> Praxis (Bare DeclRec)
 desugarDeclRec (a@(src, _) :< decl) = (a :<) <$> case decl of
 
   DeclRecTerm decl -> DeclRecTerm <$> desugarDeclTerm True decl
@@ -231,7 +231,7 @@ expIsFunction (_ :< exp) = case exp of
   _          -> False
 
 
-desugarDeclTerm :: Bool -> Annotated Bare DeclTerm -> Praxis (Annotated Bare DeclTerm)
+desugarDeclTerm :: Bool -> Bare DeclTerm -> Praxis (Bare DeclTerm)
 desugarDeclTerm recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
 
   DeclTermVar _ _ _ -> error "DeclTermVar before desugaring"
@@ -241,7 +241,7 @@ desugarDeclTerm recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
     DeclTermDef name args exp -> do
       args <- traverse desugarPat args
       let
-        curry :: [Annotated Bare Pat] -> Annotated Bare Exp -> Annotated Bare Exp
+        curry :: [Bare Pat] -> Bare Exp -> Bare Exp
         curry []     e = e
         curry (p:ps) e = (view source p <> view source e, ()) :< Lambda p (curry ps e)
       exp <- curry args <$> desugarExp exp
@@ -251,7 +251,7 @@ desugarDeclTerm recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
     DeclTermSig _ _ -> recurseTerm desugar decl -- handled by coalesce*
 
 
-desugarDeclType :: Bool -> Annotated Bare DeclType -> Praxis (Annotated Bare DeclType)
+desugarDeclType :: Bool -> Bare DeclType -> Praxis (Bare DeclType)
 desugarDeclType recursive (a@(src, _) :< decl) = (a :<) <$> case decl of
 
   DeclTypeData _ _ _ _ -> error "DeclTypeData before desugaring"
@@ -300,7 +300,7 @@ coalesceDecls (decl:decls) = (decl:) <$> coalesceDecls decls
 
 
 -- TODO check for overlapping patterns?
-desugarPat :: Annotated Bare Pat -> Praxis (Annotated Bare Pat)
+desugarPat :: Bare Pat -> Praxis (Bare Pat)
 desugarPat (a :< pat) = case pat of
 
   PatData n Nothing | n == mkName "True"  -> pure (a :< PatLit (Bool True))
@@ -310,7 +310,7 @@ desugarPat (a :< pat) = case pat of
   _                                       -> (a :<) <$> recurseTerm desugar pat
 
 
-desugarType :: Annotated Bare Type -> Praxis (Annotated Bare Type)
+desugarType :: Bare Type -> Praxis (Bare Type)
 desugarType (a :< ty) = case ty of
 
   -- TODO allow more generic type synonyms
@@ -332,7 +332,7 @@ isAcyclic g = isAcyclic' (map fst (assocs g)) where
   isAcyclic' ns = if null leaves then False else isAcyclic' (ns \\ leaves) where
     leaves = filter (\n -> null (g ! n `intersect` ns)) ns
 
-registerOp :: Maybe Source -> Annotated Bare Op -> (Name, Fixity) -> [Annotated Bare Prec] -> Praxis ()
+registerOp :: Maybe Source -> Bare Op -> (Name, Fixity) -> [Bare Prec] -> Praxis ()
 registerOp src op (name, fixity) precs = do
 
     -- definition
@@ -360,7 +360,7 @@ registerOp src op (name, fixity) precs = do
         [ (op, refOp) | (_ :< Prec LT refOp) <- precs ] ++
         [ (refOp, op) | (_ :< Prec GT refOp) <- precs ]
 
-      addEdge :: (Annotated Bare Op, Annotated Bare Op) -> Graph -> Graph
+      addEdge :: (Bare Op, Bare Op) -> Graph -> Graph
       addEdge (a, b) graph =
         let
           (a', b') = (nodeToIndex Map.! a, nodeToIndex Map.! b)

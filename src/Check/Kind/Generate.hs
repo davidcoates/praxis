@@ -19,7 +19,7 @@ import qualified Data.Map.Strict  as Map
 import qualified Data.Set         as Set
 
 
-run :: IsTerm a => Annotated Bare a -> KindM (Annotated Kinded a)
+run :: IsTerm a => Bare a -> KindM (Kinded a)
 run term = do
   term <- generate term
   lift $ display "annotated term" term `ifFlag` debug
@@ -27,7 +27,7 @@ run term = do
   lift $ display "requirements" (separate "\n" (nub . sort $ map snd (Set.toList requirements'))) `ifFlag` debug
   return term
 
-generate :: IsTerm a => Annotated Bare a -> KindM (Annotated Kinded a)
+generate :: IsTerm a => Bare a -> KindM (Kinded a)
 generate term = ($ term) $ case typeof (view value term) of
   BindT           -> auto
   DataConT        -> generateDataCon
@@ -43,17 +43,17 @@ generate term = ($ term) $ case typeof (view value term) of
   TypePatT        -> generateTypePat
   ty              -> error (show ty)
   where
-    auto :: (IsTerm a, Annotation Bare a ~ Annotation Kinded a) => Annotated Bare a -> KindM (Annotated Kinded a)
+    auto :: (IsTerm a, Annotation BareS a ~ Annotation KindedS a) => Bare a -> KindM (Kinded a)
     auto = value (recurseTerm generate)
 
-introCon :: Maybe Source -> Name -> Annotated Kinded Kind -> KindM ()
+introCon :: Maybe Source -> Name -> Kinded Kind -> KindM ()
 introCon src name kind = do
   entry <- lift $ (checkState . kindState . typeConEnv) `uses` Map.lookup name
   case entry of
     Just _ -> lift $ throwAt src $ "type " <> pretty name <> " redeclared"
     _      -> lift $ checkState . kindState . typeConEnv %= Map.insert name kind
 
-introVar :: Maybe Source -> Flavor -> Name -> Annotated Kinded Kind -> KindM Name
+introVar :: Maybe Source -> Flavor -> Name -> Kinded Kind -> KindM Name
 introVar src flavor name kind = do
   rename <- lift $ freshVar name
   typeVarRenameLocal %= Map.insert name rename
@@ -61,14 +61,14 @@ introVar src flavor name kind = do
   typeVarEnvLocal %= Map.insert rename (flavor, kind)
   return rename
 
-lookupCon :: Maybe Source -> Name -> KindM (Annotated Kinded Kind)
+lookupCon :: Maybe Source -> Name -> KindM (Kinded Kind)
 lookupCon src name = do
   entry <- lift $ (checkState . kindState . typeConEnv) `uses` Map.lookup name
   case entry of
     Just kind -> return kind
     Nothing   -> lift $ throwAt src $ "type " <> pretty name <> " is not in scope"
 
-lookupVar :: Maybe Source -> Flavor -> Name -> KindM (Name, Annotated Kinded Kind)
+lookupVar :: Maybe Source -> Flavor -> Name -> KindM (Name, Kinded Kind)
 lookupVar src flavor name = do
   entry <- (typeVarRenameLocal) `uses` Map.lookup name
   let rename = case entry of { Just rename -> rename; Nothing -> name }
@@ -79,7 +79,7 @@ lookupVar src flavor name = do
       | otherwise         -> lift $ throwAt src $ "type variable " <> pretty (var flavor) <> " is bound as " <> pretty (var flavor')
     Nothing -> lift $ throwAt src $ "type variable " <> pretty name <> " is not in scope"
   where
-    var flavor = unsourced (TypeVar flavor name) :: Annotated Bare Type
+    var flavor = unsourced (TypeVar flavor name) :: Bare Type
 
 checkDistinct :: Maybe Source -> [Annotated s TypePat] -> KindM ()
 checkDistinct src typePats = do
@@ -89,10 +89,10 @@ checkDistinct src typePats = do
 scope :: KindM a -> KindM a
 scope = save typeVarRenameLocal
 
-require :: Annotated Kinded (Requirement KindConstraint) -> KindM ()
+require :: Kinded (Requirement KindConstraint) -> KindM ()
 require requirement = kindSolveLocal . requirements %= Set.insert (Set.empty, requirement)
 
-generateType :: Annotated Bare Type -> KindM (Annotated Kinded Type)
+generateType :: Bare Type -> KindM (Kinded Type)
 generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> case ty of
 
     TypeApply ty1 ty2 -> do
@@ -130,7 +130,7 @@ generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> cas
     TypeSetOp tys -> do
       tys <- traverse generateType (Set.toList tys)
       let
-        checkRefOrView :: Annotated Kinded Type -> KindM ()
+        checkRefOrView :: Kinded Type -> KindM ()
         checkRefOrView ty = case view value (view annotation ty) of
           KindRef  -> return ()
           KindView -> return ()
@@ -157,7 +157,7 @@ generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> cas
 
 
 -- TODO tidy this one up
-generateTypePat :: Annotated Bare TypePat -> KindM (Annotated Kinded TypePat)
+generateTypePat :: Bare TypePat -> KindM (Kinded TypePat)
 generateTypePat typePat@((src, _) :< TypePatVar f var) = case f of
 
   Plain -> do
@@ -187,14 +187,14 @@ generateTypePat typePat@((src, _) :< TypePatVar f var) = case f of
     return typePat
 
 
-generateDataCon :: Annotated Bare DataCon -> KindM (Annotated Kinded DataCon)
+generateDataCon :: Bare DataCon -> KindM (Kinded DataCon)
 generateDataCon (a@(src, _) :< DataCon name arg) = do
   arg <- traverse generate arg
   forM_ arg $ \arg -> require $ (src, KindReasonType arg) :< Requirement (unsourced (KindIsEq (view annotation arg) (unsourced KindType))) -- TODO should just match kind of data type?
   return (a :< DataCon name arg)
 
 
-generateDecl :: Annotated Bare Decl -> KindM (Annotated Kinded Decl)
+generateDecl :: Bare Decl -> KindM (Kinded Decl)
 generateDecl (a :< decl) = (a :<) <$> case decl of
 
   DeclRec decls -> do
@@ -202,7 +202,7 @@ generateDecl (a :< decl) = (a :<) <$> case decl of
     decls <- series actions
     let
       names = Set.fromList [ name | (_ :< DeclRecType (_ :< DeclTypeData _ name _ _)) <- decls ]
-      con :: Annotated Kinded Type -> Set.Set Name
+      con :: Kinded Type -> Set.Set Name
       con (_ :< ty) = case ty of { TypeCon name -> Set.singleton name; _ -> Set.empty }
       refs alts = Set.toList (names `Set.intersection` foldMap (extract (embedMonoid con)) alts)
       sccs = stronglyConnComp [ ((src, name), name, refs alts) | (_ :< DeclRecType ((src, _) :< DeclTypeData _ name _ alts)) <- decls ]
@@ -212,7 +212,7 @@ generateDecl (a :< decl) = (a :<) <$> case decl of
      where
       declTypeName (_ :< DeclTypeData _ name _ _) = name
       declTypeName (_ :< DeclTypeDataSugar _ _ _ _) = error "sugar survived desugaring"
-      preDeclare :: Annotated Bare DeclRec -> KindM (KindM (Annotated Kinded DeclRec))
+      preDeclare :: Bare DeclRec -> KindM (KindM (Kinded DeclRec))
       preDeclare (a@(src, _) :< decl) = case decl of
         DeclRecTerm declTerm -> return $ (\declTerm -> a :< DeclRecTerm declTerm) <$> generateDeclTerm declTerm
         DeclRecType declType -> do { kind <- lift freshKindUni; introCon src (declTypeName declType) kind; return ((\declType -> a :< DeclRecType declType) <$> generateDeclType' (Just kind) declType) }
@@ -227,7 +227,7 @@ generateDecl (a :< decl) = (a :<) <$> case decl of
 
 -- | Records how each data type in a group (a data type, or those of a rec block) stores its parameters, and rejects an
 -- unboxed data type whose layout would be infinite.
-storeGroup :: [Annotated Kinded DeclType] -> KindM ()
+storeGroup :: [Kinded DeclType] -> KindM ()
 storeGroup decls = do
   env <- lift $ use (checkState . kindState . storageEnv)
   let
@@ -238,7 +238,7 @@ storeGroup decls = do
 
     -- The names (parameters, and unboxed data types of the group) a value of the type holds inline, given the contents
     -- of the group's unboxed data types.
-    inline :: Map.Map Name (Set.Set Name) -> Annotated Kinded Type -> Set.Set Name
+    inline :: Map.Map Name (Set.Set Name) -> Kinded Type -> Set.Set Name
     inline contents ty = case view value ty of
       TypeVar _ name  -> Set.singleton name
       TypePair a b    -> inline contents a <> inline contents b
@@ -272,10 +272,10 @@ storeGroup decls = do
   lift $ checkState . kindState . storageEnv %= Map.union (storage `Map.union` boxed)
 
 
-generateDeclType :: Annotated Bare DeclType -> KindM (Annotated Kinded DeclType)
+generateDeclType :: Bare DeclType -> KindM (Kinded DeclType)
 generateDeclType = generateDeclType' Nothing
 
-generateDeclType' :: Maybe (Annotated Kinded Kind) -> Annotated Bare DeclType -> KindM (Annotated Kinded DeclType)
+generateDeclType' :: Maybe (Kinded Kind) -> Bare DeclType -> KindM (Kinded DeclType)
 generateDeclType' forwardKind ((src, _) :< ty) = case ty of
 
   DeclTypeDataSugar _ _ _ _ -> error "sugar survived desugaring"
@@ -293,7 +293,7 @@ generateDeclType' forwardKind ((src, _) :< ty) = case ty of
         introCon src name kind
         return kind
     let
-      mkKind :: [Annotated Kinded TypePat] -> Annotated Kinded Kind
+      mkKind :: [Kinded TypePat] -> Kinded Kind
       mkKind args = case args of
         []         -> unsourced KindType
         (arg:args) -> unsourced (KindFn (view annotation arg) (mkKind args))
@@ -302,7 +302,7 @@ generateDeclType' forwardKind ((src, _) :< ty) = case ty of
 
 
 
-generateDeclTerm :: Annotated Bare DeclTerm -> KindM (Annotated Kinded DeclTerm)
+generateDeclTerm :: Bare DeclTerm -> KindM (Kinded DeclTerm)
 generateDeclTerm (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl of
 
   DeclTermVar name (Just sig@((src, _) :< qTy@(Poly vs _ _))) exp -> scope $ do
@@ -314,7 +314,7 @@ generateDeclTerm (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl of
   _ -> recurseTerm generate decl
 
 
-generateQType :: Annotated Bare QType -> KindM (Annotated Kinded QType)
+generateQType :: Bare QType -> KindM (Kinded QType)
 generateQType (a@(src, _) :< qTy) = ((src, ()) :<) <$> case qTy of
 
   Poly vs _ _ -> checkDistinct src vs >> (scope $ recurseTerm generate qTy)

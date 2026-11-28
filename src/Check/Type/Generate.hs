@@ -23,7 +23,7 @@ import qualified Data.Set            as Set
 import           Prelude             hiding (drop, log)
 
 
-run :: IsTerm a => Annotated Kinded a -> TypeM (Annotated Typed a)
+run :: IsTerm a => Kinded a -> TypeM (Typed a)
 run term = do
   term <- generate term
   lift $ display "annotated term" term `ifFlag` debug
@@ -32,7 +32,7 @@ run term = do
     display "requirements" (separate "\n" [ separate ", " (Set.toList assumptions') <> " --> " <> pretty requirement | (assumptions', requirement) <- nub (sort (Set.toList requirements')) ])
   return term
 
-generate :: IsTerm a => Annotated Kinded a -> TypeM (Annotated Typed a)
+generate :: IsTerm a => Kinded a -> TypeM (Typed a)
 generate term = ($ term) $ case typeof (view value term) of
   BindT           -> generateBind
   DeclT           -> generateDecl
@@ -46,17 +46,17 @@ generate term = ($ term) $ case typeof (view value term) of
   TypeConstraintT -> auto
   ty              -> error (show ty)
   where
-    auto :: (IsTerm a, Annotation Typed a ~ ()) => Annotated Kinded a -> TypeM (Annotated Typed a)
+    auto :: (IsTerm a, Annotation TypedS a ~ ()) => Kinded a -> TypeM (Typed a)
     auto ((src, _) :< term) = ((src, ()) :<) <$> recurseTerm generate term
 
-introCon :: Maybe Source -> Name -> Annotated Typed QType -> TypeM ()
+introCon :: Maybe Source -> Name -> Typed QType -> TypeM ()
 introCon src name qTy = do
   entry <- lift $ (checkState . typeState . conEnv) `uses` Map.lookup name
   case entry of
     Just _ -> lift $ throwAt src $ "constructor " <> pretty name <> " redeclared"
     _      -> lift $ checkState . typeState . conEnv %= Map.insert name qTy
 
-introVar :: Maybe Source -> Name -> Annotated Typed QType -> TypeM Name
+introVar :: Maybe Source -> Name -> Typed QType -> TypeM Name
 introVar src name qTy = do
   rename <- lift $ freshVar name
   lift $ checkState . typeState . varRename %= Map.insert name rename
@@ -64,21 +64,21 @@ introVar src name qTy = do
   lift $ checkState . typeState . varEnv %= Map.insert rename (mempty, qTy)
   return rename
 
-introHole :: Annotated Typed QType -> TypeM Name
+introHole :: Typed QType -> TypeM Name
 introHole qTy = do
   name <- lift $ freshVar (mkName "hole")
   Nothing <- lift $ (checkState . typeState . varEnv) `uses` Map.lookup name -- sanity check
   lift $ checkState . typeState . varEnv %= Map.insert name (mempty, qTy)
   return name
 
-lookupCon :: Maybe Source -> Name -> TypeM (Annotated Typed QType)
+lookupCon :: Maybe Source -> Name -> TypeM (Typed QType)
 lookupCon src name = do
   entry <- lift $ (checkState . typeState . conEnv) `uses` Map.lookup name
   case entry of
     Just qTy -> return qTy
     Nothing  -> lift $ throwAt src $ "constructor " <> pretty name <> " is not in scope"
 
-lookupVar :: Name -> TypeM (Maybe (Name, Usage, Annotated Typed QType))
+lookupVar :: Name -> TypeM (Maybe (Name, Usage, Typed QType))
 lookupVar name = do
   entry <- lift $ (checkState . typeState . varRename) `uses` Map.lookup name
   let rename = case entry of { Just rename -> rename; Nothing -> name }
@@ -87,7 +87,7 @@ lookupVar name = do
 
 --- | Marks a variable as used, returning the type of the variable.
 --- A copy constraint will be generated if the variable has already been used or has been captured.
-useVar :: Maybe Source -> Name -> TypeM (Name, Annotated Typed Type, Maybe (Substitution Typed))
+useVar :: Maybe Source -> Name -> TypeM (Name, Typed Type, Maybe (Substitution TypedS))
 useVar src name = do
   result <- lookupVar name
   (rename, usage, qTy) <- case result of
@@ -101,7 +101,7 @@ useVar src name = do
 
 -- | Marks a variable as read, returning the view-type of the variable and the view ref-name.
 -- A copy constraint will be generated if the variable has already been used or has been captured.
-readVar :: Maybe Source -> Name -> TypeM (Name, Name, Annotated Typed Type)
+readVar :: Maybe Source -> Name -> TypeM (Name, Name, Typed Type)
 readVar src name = do
   result <- lookupVar name
   (rename, usage, qTy) <- case result of
@@ -133,29 +133,29 @@ scope src block = do
   requires [ (src, TypeReasonNotConsumed name) :< Requirement (drop t) | (name, rename) <- unconsumedVars, Just (_, _ :< Mono t) <- [Map.lookup rename env2] ]
   return x
 
-require :: Annotated Typed (Requirement TypeConstraint) -> TypeM ()
+require :: Typed (Requirement TypeConstraint) -> TypeM ()
 require requirement = do
   assumptions' <- use (typeSolveLocal . assumptions)
   requirement <- normalize requirement
   typeSolveLocal . requirements %= Set.insert (assumptions', requirement)
 
-requires :: [Annotated Typed (Requirement TypeConstraint)] -> TypeM ()
+requires :: [Typed (Requirement TypeConstraint)] -> TypeM ()
 requires = mapM_ require
 
-mono :: Annotated Typed Type -> Annotated Typed QType
+mono :: Typed Type -> Typed QType
 mono ty = (view source ty, ()) :< Mono ty
 
-specializeTypePat :: Annotated Typed TypePat -> TypeM (Name, Annotated Typed Type)
+specializeTypePat :: Typed TypePat -> TypeM (Name, Typed Type)
 specializeTypePat (a :< TypePatVar f n) = (\ty -> (n, a :< view value ty)) <$> lift (freshTypeUni f)
 
-specializeQType :: Maybe Source -> Name -> Annotated Typed QType -> TypeM (Annotated Typed Type, Maybe (Substitution Typed))
+specializeQType :: Maybe Source -> Name -> Typed QType -> TypeM (Typed Type, Maybe (Substitution TypedS))
 specializeQType src name (_ :< qTy) = case qTy of
   Poly vs cs ty -> do
     vs' <- traverse specializeTypePat vs
     let
-      typeRewrite :: IsTerm a => Annotated Typed a -> Annotated Typed a
+      typeRewrite :: IsTerm a => Typed a -> Typed a
       typeRewrite = sub (embedSub f)
-      f :: Annotated Typed Type -> Maybe (Annotated Typed Type)
+      f :: Typed Type -> Maybe (Typed Type)
       f (_ :< ty) = case ty of
         TypeVar _  n -> n `lookup` vs'
         _            -> Nothing
@@ -178,7 +178,7 @@ join src branch1 branch2 = do
   lift $ checkState . typeState . varEnv .= Map.intersectionWith (\(u1, qTy) (u2, _) -> (u1 <> u2, qTy)) env1 env2
   return (x, y)
 
-closure :: Maybe Source -> TypeM (Tag (Annotated Typed Type) (Exp Typed)) -> TypeM (Tag (Annotated Typed Type) (Exp Typed))
+closure :: Maybe Source -> TypeM (Tag (Typed Type) (Exp TypedS)) -> TypeM (Tag (Typed Type) (Exp TypedS))
 closure src exp = do
   env1 <- lift $ use (checkState . typeState . varEnv)
   (ty :< x) <- scope src exp
@@ -199,7 +199,7 @@ parallel src (x:xs) = do
   (a, as) <- join src x (parallel src xs)
   return (a:as)
 
-generateDecl :: Annotated Kinded Decl -> TypeM (Annotated Typed Decl)
+generateDecl :: Kinded Decl -> TypeM (Typed Decl)
 generateDecl (a@(src, _) :< decl) = (a :<) <$> case decl of
 
   DeclRec decls -> do
@@ -209,18 +209,18 @@ generateDecl (a@(src, _) :< decl) = (a :<) <$> case decl of
     decls <- series actions
     let
       renames = Set.fromList [ rename | (_ :< DeclRecTerm (_ :< DeclTermVar rename _ _)) <- decls ]
-      var :: Annotated Typed Exp -> Set.Set Name
+      var :: Typed Exp -> Set.Set Name
       var (_ :< exp) = case exp of { Var name -> Set.singleton name; SpecializeVar name _ -> Set.singleton name; _ -> Set.empty }
       refs exp = Set.toList (renames `Set.intersection` extract (embedMonoid var) exp)
       sccs = stronglyConnComp [ ((src, rename), rename, refs exp) | (_ :< DeclRecTerm ((src, _) :< DeclTermVar rename _ exp)) <- decls ]
     lift $ series [ throwAt src ("variable " <> pretty rename <> " is not recursive") | AcyclicSCC (src, rename) <- sccs ]
     return (DeclRec decls)
     where
-      getTypeFromSig :: Maybe (Annotated Kinded QType) -> TypeM (Annotated Typed QType)
+      getTypeFromSig :: Maybe (Kinded QType) -> TypeM (Typed QType)
       getTypeFromSig = \case
         Nothing  -> mono <$> lift (freshTypeUni Plain)
         Just ty  -> generate ty
-      preDeclare :: Annotated Kinded DeclRec -> TypeM (TypeM (Annotated Typed DeclRec))
+      preDeclare :: Kinded DeclRec -> TypeM (TypeM (Typed DeclRec))
       preDeclare (a@(src, _) :< decl) = ((a :<) <$>) <$> case decl of
         DeclRecTerm declTerm@(a :< DeclTermVar name sig exp) -> do
           ty <- getTypeFromSig sig
@@ -241,7 +241,7 @@ generateDecl (a@(src, _) :< decl) = (a :<) <$> case decl of
   _ -> recurseTerm generate decl
 
 
-generateDeclType :: Annotated Kinded DeclType -> TypeM (Annotated Typed DeclType)
+generateDeclType :: Kinded DeclType -> TypeM (Typed DeclType)
 generateDeclType (a@(src, kind) :< ty) = ((src, ()) :<) <$> case ty of
 
   DeclTypeDataSugar _ _ _ _ -> error "sugar survived desugaring"
@@ -250,17 +250,17 @@ generateDeclType (a@(src, kind) :< ty) = ((src, ()) :<) <$> case ty of
     typePats <- traverse generate typePats
     let
       -- The return type of the constructors
-      retTy :: Annotated Typed Type
+      retTy :: Typed Type
       retTy = foldl (\t1 t2 -> unsourced (TypeApply t1 t2)) (unsourced (TypeCon name)) (map typePatToType typePats) where
         typePatToType ((src, _) :< TypePatVar flavor name) = (src, ()) :< TypeVar flavor name
 
-      buildConType :: Maybe (Annotated Typed Type) -> Annotated Typed QType
+      buildConType :: Maybe (Typed Type) -> Typed QType
       buildConType argTy = case typePats of
         [] -> unsourced (Mono conTy)
         _  -> unsourced (Poly typePats [] conTy)
         where conTy = maybe retTy (\argTy -> unsourced (TypeFn argTy retTy)) argTy
 
-      generateDataCon :: Annotated Kinded DataCon -> TypeM (Annotated Typed DataCon)
+      generateDataCon :: Kinded DataCon -> TypeM (Typed DataCon)
       generateDataCon ((src, ()) :< DataCon name argTy) = do
         argTy <- traverse generate argTy
         let qTy = buildConType argTy
@@ -269,7 +269,7 @@ generateDeclType (a@(src, kind) :< ty) = ((src, ()) :<) <$> case ty of
 
     alts <- traverse generateDataCon alts
     let
-      deduce :: (Annotated Typed Type -> Annotated Typed TypeConstraint) -> [Annotated Typed Type] -> Instance
+      deduce :: (Typed Type -> Typed TypeConstraint) -> [Typed Type] -> Instance
       deduce mkConstraint args = IsInstanceOnlyIf [ mkConstraint (sub (embedSub f) argTy) | (_ :< DataCon _ (Just argTy)) <- alts ] where
         f (_ :< ty) = case ty of
           TypeVar _  n -> n `lookup` specializedVars
@@ -293,10 +293,10 @@ generateDeclType (a@(src, kind) :< ty) = ((src, ()) :<) <$> case ty of
 
 
 
-generateDeclTerm :: Annotated Kinded DeclTerm -> TypeM (Annotated Typed DeclTerm)
+generateDeclTerm :: Kinded DeclTerm -> TypeM (Typed DeclTerm)
 generateDeclTerm = generateDeclTerm' Nothing
 
-generateDeclTerm' :: Maybe (Annotated Typed QType) -> Annotated Kinded DeclTerm -> TypeM (Annotated Typed DeclTerm)
+generateDeclTerm' :: Maybe (Typed QType) -> Kinded DeclTerm -> TypeM (Typed DeclTerm)
 generateDeclTerm' forwardTy (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl of
 
   DeclTermSugar _ -> error "sugar survived desugaring"
@@ -337,17 +337,17 @@ generateDeclTerm' forwardTy (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl 
 
 
 -- | The lifetime of globals, which never ends.
-staticRef :: Annotated Typed Type
+staticRef :: Typed Type
 staticRef = unsourced (TypeRef (mkName "'static"))
 
-generateInteger :: Maybe Source -> Integer -> TypeM (Annotated Typed Type)
+generateInteger :: Maybe Source -> Integer -> TypeM (Typed Type)
 generateInteger src n = do
   ty <- lift $ freshTypeUni Value
   require $ (src, TypeReasonIntegerLiteral n) :< Requirement (integral ty)
   require $ (src, TypeReasonIntegerLiteral n) :< Requirement (unsourced (TypeIsIntegralOver ty n))
   return $ ty
 
-generateExp :: Annotated Kinded Exp -> TypeM (Annotated Typed Exp)
+generateExp :: Kinded Exp -> TypeM (Typed Exp)
 generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case exp of
 
   Apply exp1 exp2 -> do
@@ -445,7 +445,7 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
     where
       -- Conditions are evaluated in turn until one holds, so a switch is a nest of ifs.
       -- Nothing is reachable after the last condition fails (the switch is inexhaustive), so there is nothing to join with.
-      generateSwitch :: [(Annotated Kinded Exp, Annotated Kinded Exp)] -> TypeM [(Annotated Typed Exp, Annotated Typed Exp)]
+      generateSwitch :: [(Kinded Exp, Kinded Exp)] -> TypeM [(Typed Exp, Typed Exp)]
       generateSwitch [] = return []
       generateSwitch ((cond, exp) : alts) = do
         cond <- generateExp cond
@@ -494,33 +494,33 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
   Sugar _ -> error "sugar survived desugaring"
 
 
-equals :: (IsTerm a, Annotation Typed a ~ Annotated Typed Type) => [Annotated Typed a] -> TypeReason -> TypeM (Annotated Typed Type)
+equals :: (IsTerm a, Annotation TypedS a ~ Typed Type) => [Typed a] -> TypeReason -> TypeM (Typed Type)
 equals exps = equals' $ map (\((src, ty) :< _) -> (src, ty)) exps where
-  equals' :: [(Maybe Source, Annotated Typed Type)] -> TypeReason -> TypeM (Annotated Typed Type)
+  equals' :: [(Maybe Source, Typed Type)] -> TypeReason -> TypeM (Typed Type)
   equals' [] _ = error "equals: no types"
   equals' ((_, ty):tys) reason = requires [ (src, reason) :< Requirement (unsourced (TypeIsEq ty ty')) | (src, ty') <- tys ] >> return ty
 
-generateBind :: Annotated Kinded Bind -> TypeM (Annotated Typed Bind)
+generateBind :: Kinded Bind -> TypeM (Typed Bind)
 generateBind (a@(src, _) :< Bind pat exp) = do
   exp <- generateExp exp
   pat <- generatePat pat
   require $ (src, TypeReasonBind (a :< Bind pat exp)) :< Requirement (unsourced (TypeIsEq (view annotation pat) (view annotation exp)))
   return (a :< Bind pat exp)
 
-generateAlt :: (Annotated Kinded Pat, Annotated Kinded Exp) -> TypeM (Annotated Typed Pat, Annotated Typed Exp)
+generateAlt :: (Kinded Pat, Kinded Exp) -> TypeM (Typed Pat, Typed Exp)
 generateAlt (pat, exp) = scope (view source pat) $ do
   pat <- generatePat pat
   exp <- generateExp exp
   return (pat, exp)
 
-generatePat :: Annotated Kinded Pat -> TypeM (Annotated Typed Pat)
+generatePat :: Kinded Pat -> TypeM (Typed Pat)
 generatePat pat = do
   let names = map fst (patVars pat)
   unless (isDistinct names) $ lift $ throwAt (view source pat) ("variables are not distinct" :: String)
   (_, pat, _) <- generatePat' id pat
   return pat
 
-generatePat' :: (Annotated Typed Type -> Annotated Typed Type) -> Annotated Kinded Pat -> TypeM (Annotated Typed Type, Annotated Typed Pat, Bool)
+generatePat' :: (Typed Type -> Typed Type) -> Kinded Pat -> TypeM (Typed Type, Typed Pat, Bool)
 generatePat' wrap ((src, _) :< pat) = (\(ty, pat, aliased) -> (ty, (src, wrap ty) :< pat, aliased)) <$> case pat of
 
   PatAt name pat -> do
@@ -574,7 +574,7 @@ generatePat' wrap ((src, _) :< pat) = (\(ty, pat, aliased) -> (ty, (src, wrap ty
     return (ty, PatVar rename, True)
 
   where
-    freshLayer :: TypeM (Annotated Typed Type -> Annotated Typed Type)
+    freshLayer :: TypeM (Typed Type -> Typed Type)
     freshLayer = do
       op <- lift $ freshTypeUni View
       return $ \ty -> unsourced (TypeApplyOp op ty)

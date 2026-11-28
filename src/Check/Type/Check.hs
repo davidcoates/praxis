@@ -10,11 +10,10 @@ import           Common
 import qualified Data.Map.Strict     as Map
 import           Introspect
 import           Praxis
-import           Stage
 import           Term
 
 
-run :: IsTerm a => Annotated Kinded a -> Praxis (Annotated Typed a)
+run :: IsTerm a => Kinded a -> Praxis (Typed a)
 run term = do
   context .= "type check"
   (term, _) <- runStateT inner emptyTypeLocal

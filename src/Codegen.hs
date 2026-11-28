@@ -18,7 +18,6 @@ import           Codegen.Layout
 import           Codegen.Runtime     (runtimeSource)
 import           Common
 import           Praxis              hiding (abort, fresh)
-import           Stage
 import           Term                hiding (Op)
 
 import           Control.Monad       (forM, forM_)
@@ -34,7 +33,7 @@ import           System.Process      (readProcessWithExitCode)
 type Env = Map Name Operand
 
 -- | Generate the LLVM module for a program.
-run :: Annotated Typed Program -> Praxis Module
+run :: Typed Program -> Praxis Module
 run program = do
   context .= "codegen"
   env <- use (checkState . instanceEnv)
@@ -62,7 +61,7 @@ compile m out emitOnly = do
 
 -- * Declarations
 
-genProgram :: Maybe Name -> Annotated Typed Program -> Builder ()
+genProgram :: Maybe Name -> Typed Program -> Builder ()
 genProgram entry (_ :< Program decls) = do
   let terms = concatMap declTerms decls
   mapM_ collectType decls
@@ -85,13 +84,13 @@ genProgram entry (_ :< Program decls) = do
         _ <- callKnown k unitConst
         terminate RetVoid
 
-declTerms :: Annotated Typed Decl -> [Annotated Typed DeclTerm]
+declTerms :: Typed Decl -> [Typed DeclTerm]
 declTerms (_ :< decl) = case decl of
   DeclTerm dt -> [dt]
   DeclRec ds  -> mapMaybe (\(_ :< d) -> case d of { DeclRecTerm dt -> Just dt; _ -> Nothing }) ds
   _           -> []
 
-collectType :: Annotated Typed Decl -> Builder ()
+collectType :: Typed Decl -> Builder ()
 collectType (_ :< decl) = case decl of
   DeclType dt -> collect dt
   DeclRec ds  -> forM_ ds $ \(_ :< d) -> case d of { DeclRecType dt -> collect dt; _ -> return () }
@@ -110,7 +109,7 @@ collectType (_ :< decl) = case decl of
       _                        -> error "codegen: unexpected constructor type"
 
 -- | A top-level declaration is a known function if its body is a function, and a global value otherwise.
-collectTerm :: Annotated Typed DeclTerm -> Builder ()
+collectTerm :: Typed DeclTerm -> Builder ()
 collectTerm (_ :< DeclTermVar name _ body@((_, ty) :< exp)) = case exp of
   Lambda _ _ | (_ :< TypeFn arg ret) <- ty -> knownFns %= Map.insert name (Known (symbolOf name) arg ret)
   _ -> do
@@ -119,7 +118,7 @@ collectTerm (_ :< DeclTermVar name _ body@((_, ty) :< exp)) = case exp of
     globalVals %= Map.insert name (symbolOf name, ty)
 collectTerm _ = return ()
 
-genTerm :: Annotated Typed DeclTerm -> Builder ()
+genTerm :: Typed DeclTerm -> Builder ()
 genTerm (_ :< DeclTermVar name _ ((_, ty) :< exp)) = do
   fns <- use knownFns
   case (Map.lookup name fns, exp) of
@@ -149,7 +148,7 @@ callKnown k arg = do
 
 -- * Expressions
 
-genExp :: Env -> Annotated Typed Exp -> Builder Operand
+genExp :: Env -> Typed Exp -> Builder Operand
 genExp env ((_, ty) :< exp) = case exp of
 
   Var x -> case Map.lookup x env of
@@ -267,7 +266,7 @@ pair x@(Op tx _) y@(Op ty _) = do
   p <- instr t (InsertValue (undef t) x [0])
   instr t (InsertValue p y [1])
 
-genApply :: Env -> Type' -> Annotated Typed Exp -> Annotated Typed Exp -> Builder Operand
+genApply :: Env -> Typed Type -> Typed Exp -> Typed Exp -> Builder Operand
 genApply env ty f@((_, fTy) :< fExp) arg = case fExp of
 
   Var g | not (Map.member g env) -> do
@@ -312,7 +311,7 @@ conFunction c = do
 -- * Pattern matching
 
 -- | Generate the alternatives of a case, returning the result.
-genAlts :: Env -> Type' -> Operand -> [(Annotated Typed Pat, Annotated Typed Exp)] -> Builder Operand
+genAlts :: Env -> Typed Type -> Operand -> [(Typed Pat, Typed Exp)] -> Builder Operand
 genAlts env ty scrut alts = do
   joinL <- freshLabel "join"
   let go [] = abort "no matching pattern" >> return []
@@ -331,7 +330,7 @@ genAlts env ty scrut alts = do
   instr rt (Phi rt incoming)
 
 -- | Bind a pattern which is expected to match (aborting if it does not).
-bindIrrefutable :: Env -> Operand -> Annotated Typed Pat -> Builder Env
+bindIrrefutable :: Env -> Operand -> Typed Pat -> Builder Env
 bindIrrefutable env v pat = do
   failL <- freshLabel "fail"
   (binds, frees) <- matchPat v pat False failL
@@ -344,7 +343,7 @@ bindIrrefutable env v pat = do
     newBlock contL
   return (binds <> env)
 
-refutable :: Annotated Typed Pat -> Bool
+refutable :: Typed Pat -> Bool
 refutable (_ :< pat) = case pat of
   PatAt _ p   -> refutable p
   PatData _ _ -> True
@@ -357,7 +356,7 @@ refutable (_ :< pat) = case pat of
 --
 -- A value matched through a reference is borrowed: its parts are not moved out, so any part bound at a non-reference
 -- (hence Copy) type is copied.
-matchPat :: Operand -> Annotated Typed Pat -> Bool -> String -> Builder (Env, [Operand])
+matchPat :: Operand -> Typed Pat -> Bool -> String -> Builder (Env, [Operand])
 matchPat v ((_, ty) :< pat) borrowed failL = case pat of
 
   PatVar x -> do

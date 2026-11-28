@@ -28,20 +28,20 @@ import qualified Data.Set            as Set
 liftUpdate :: Lens' PraxisState a -> (a -> TypeM a) -> TypeM ()
 liftUpdate l f = lift (use l) >>= f >>= lift . (l .=)
 
-run :: IsTerm a => Annotated Typed a -> TypeM (Annotated Typed a)
+run :: IsTerm a => Typed a -> TypeM (Typed a)
 run term = do
   resolve <- solve typeSolveLocal reduce
   rewriteEnvs resolve
   term <- normalize (sub resolve term)
   tryDefault term
 
-assertNormalized :: (IsTerm a, Eq (a Typed))  => Annotated Typed a -> TypeM ()
+assertNormalized :: (IsTerm a, Eq (a TypedS))  => Typed a -> TypeM ()
 assertNormalized term = do
   term' <- normalize term
   when (term /= term') $ lift $ throw ("unnormalized: " <> pretty term <> " vs " <> pretty term')
   return ()
 
-reduce :: Disambiguating (Reducer TypeM Typed)
+reduce :: Disambiguating (Reducer TypeM TypedS)
 reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> case constraint of
 
   TypeIsEq ty1 ty2 | ty1 == ty2 -> return tautology
@@ -212,14 +212,14 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
     TypeCon c | c == mkName "USize" -> checkBounds n (undefined :: USize)
     _                               -> return skip
     where
-      checkBounds :: forall a. (Integral a, Bounded a) => Integer -> a -> TypeM (Reduction TypeM Typed)
+      checkBounds :: forall a. (Integral a, Bounded a) => Integer -> a -> TypeM (Reduction TypeM TypedS)
       checkBounds n _ = if toInteger (minBound :: a) <= n && n <= toInteger (maxBound :: a) then return tautology else return contradiction
 
   _ -> return contradiction
 
 
   where
-    reduceTypeConInstance :: TypeInstance -> Name -> [Annotated Typed Type] -> TypeM (Reduction TypeM Typed)
+    reduceTypeConInstance :: TypeInstance -> Name -> [Typed Type] -> TypeM (Reduction TypeM TypedS)
     reduceTypeConInstance cls name args = do
       l <- lift $ use (checkState . instanceEnv)
       let Just instances = Map.lookup name l
@@ -232,7 +232,7 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
             return (subgoals [ (a :< constraint) `Implies` c | c <- cs ])
         Nothing -> return contradiction
 
-    refLabels :: forall a. IsTerm a => Annotated Typed a -> Set Name
+    refLabels :: forall a. IsTerm a => Typed a -> Set Name
     refLabels = extract (embedMonoid f) where
       f (_ :< ty) = case ty of
         TypeRef n -> Set.singleton n
@@ -240,53 +240,53 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
 
 
 -- Rewrite helpers
-solved :: Resolver Typed -> TypeM (Reduction TypeM Typed)
+solved :: Resolver TypedS -> TypeM (Reduction TypeM TypedS)
 solved resolve = solvedWithSubgoals resolve []
 
 -- note: assumption is the subgoals are not affected by the solution
-solvedWithSubgoals :: Resolver Typed -> [Subgoal Typed] -> TypeM (Reduction TypeM Typed)
+solvedWithSubgoals :: Resolver TypedS -> [Subgoal TypedS] -> TypeM (Reduction TypeM TypedS)
 solvedWithSubgoals resolve subgoals = return (Progress (Just (resolve, normalize)) subgoals)
 
-rewriteEnvs :: Resolver Typed -> TypeM ()
+rewriteEnvs :: Resolver TypedS -> TypeM ()
 rewriteEnvs resolve = do
   liftUpdate (checkState . typeState . varEnv) (traverse (second (normalize . sub resolve)))
   liftUpdate (checkState . typeState . conEnv) (traverse (normalize . sub resolve))
 
-are :: [(Name, Type Typed)] -> Resolver Typed
+are :: [(Name, Type TypedS)] -> Resolver TypedS
 are ops = embedSub f where
   f (a :< x) = case x of
     TypeUni _ n -> case n `lookup` ops of { Just op -> Just (a :< op); Nothing -> Nothing }
     _           -> Nothing
 
-is :: Name -> Type Typed -> Resolver Typed
+is :: Name -> Type TypedS -> Resolver TypedS
 is n ty = embedSub f where
   f (a :< x) = case x of
     TypeUni _ n' -> if n == n' then Just (a :< ty) else Nothing
     _            -> Nothing
 
 -- TypeOp helpers
-splitTypeOp :: Annotated Typed Type -> (Annotated Typed Type, Annotated Typed Type)
+splitTypeOp :: Typed Type -> (Typed Type, Typed Type)
 splitTypeOp ty = case view value ty of
   TypeApplyOp op ty -> (op, ty)
   _                 -> (unsourced TypeIdentityOp, ty)
 
-expandTypeOps :: Annotated Typed Type -> Set (Annotated Typed Type)
+expandTypeOps :: Typed Type -> Set (Typed Type)
 expandTypeOps op = case view value op of
   TypeIdentityOp -> Set.empty
   TypeSetOp ops  -> ops
   _              -> Set.singleton op
 
-contractTypeOps :: Set (Annotated Typed Type) -> Annotated Typed Type
+contractTypeOps :: Set (Typed Type) -> Typed Type
 contractTypeOps ops = case Set.toList ops of
   []   -> unsourced TypeIdentityOp
   [op] -> op
   _    -> unsourced (TypeSetOp ops) -- TODO source is lost
 
-removeTypeOp :: Annotated Typed Type -> Annotated Typed Type -> Annotated Typed Type
+removeTypeOp :: Typed Type -> Typed Type -> Typed Type
 removeTypeOp op1 op2  = contractTypeOps (expandTypeOps op1 `Set.difference` expandTypeOps op2)
 
 -- Term normalizer (after a substitution is applied)
-normalize :: Normalizer TypeM Typed
+normalize :: Normalizer TypeM TypedS
 normalize (a :< x) = case typeof x of
 
   TypeT -> case x of
@@ -335,21 +335,21 @@ normalize (a :< x) = case typeof x of
 
 
 -- | Whether a type is affine (i.e. not copyable), given the current assumptions.
-isAffine :: Annotated Typed Type -> TypeM Truth
+isAffine :: Typed Type -> TypeM Truth
 isAffine ty = do
   env <- lift $ use (checkState . instanceEnv)
   assumptions' <- use (typeSolveLocal . assumptions)
   return (truthNot (resolveInstance env assumptions' Copy ty))
 
 
-typeUnis :: forall a. IsTerm a => (Flavor -> Bool) -> Annotated Typed a -> Set Name
+typeUnis :: forall a. IsTerm a => (Flavor -> Bool) -> Typed a -> Set Name
 typeUnis matchFlavor = extract (embedMonoid f) where
   f (_ :< ty) = case ty of
     TypeUni f n -> if matchFlavor f then Set.singleton n else Set.empty
     _           -> Set.empty
 
 -- Check for undetermined unification variables, default them where possible
-tryDefault :: IsTerm a => Annotated Typed a -> TypeM (Annotated Typed a)
+tryDefault :: IsTerm a => Typed a -> TypeM (Typed a)
 tryDefault term = do
 
   -- TODO could just be a warning, and default to ()?
@@ -364,7 +364,7 @@ tryDefault term = do
       return (name, view value ref)
 
     defaultView name = do
-      lift $ warnAt (sourceOf name) $ "underdetermined view " <> pretty name <> ", defaulting to " <> pretty (unsourced TypeIdentityOp :: Annotated Typed Type)
+      lift $ warnAt (sourceOf name) $ "underdetermined view " <> pretty name <> ", defaulting to " <> pretty (unsourced TypeIdentityOp :: Typed Type)
       return (name, TypeIdentityOp)
 
   defaultViews <- traverse defaultView (Set.toList (typeUnis (== View) term))
@@ -375,7 +375,7 @@ tryDefault term = do
   case defaultTypeOps of
     [] -> return term
     _  -> do
-      let resolve :: Resolver Typed
+      let resolve :: Resolver TypedS
           resolve = are defaultTypeOps
       rewriteEnvs resolve
       normalize (sub resolve term)
@@ -384,17 +384,17 @@ tryDefault term = do
     sourceOf :: Name -> Maybe Source
     sourceOf name = join $ listToMaybe [ src | (src, ty) <- typed, name `Set.member` typeUnis (const True) ty ]
 
-    typed :: [(Maybe Source, Annotated Typed Type)]
+    typed :: [(Maybe Source, Typed Type)]
     typed = extract (\x -> embedMonoid expType x <> embedMonoid patType x) term where
-      expType :: Annotated Typed Exp -> [(Maybe Source, Annotated Typed Type)]
+      expType :: Typed Exp -> [(Maybe Source, Typed Type)]
       expType ((src, ty) :< _) = [(src, ty)]
-      patType :: Annotated Typed Pat -> [(Maybe Source, Annotated Typed Type)]
+      patType :: Typed Pat -> [(Maybe Source, Typed Type)]
       patType ((src, ty) :< _) = [(src, ty)]
 
 
 -- | Runs with the constraints, and those they imply, added to the assumptions in scope: under an instance C t => D t,
 -- the constraint D t also gives C t.
-assuming :: [Annotated Typed TypeConstraint] -> TypeM a -> TypeM a
+assuming :: [Typed TypeConstraint] -> TypeM a -> TypeM a
 assuming constraints body = do
   implied <- Set.unions <$> traverse (normalize >=> expandConstraint Set.empty) constraints
   saveOver (typeSolveLocal . assumptions) (Set.union implied) body
@@ -402,7 +402,7 @@ assuming constraints body = do
 
   -- | The constraint and those it implies, reading the instance rules backwards. A view variable distributes over the
   -- implied constraints, since it is either a reference (an instance outright) or the identity.
-  expandConstraint :: Set (Annotated Typed TypeConstraint) -> Annotated Typed TypeConstraint -> TypeM (Set (Annotated Typed TypeConstraint))
+  expandConstraint :: Set (Typed TypeConstraint) -> Typed TypeConstraint -> TypeM (Set (Typed TypeConstraint))
   expandConstraint seen constraint
     | constraint `Set.member` seen = return seen
     | otherwise = do
@@ -416,7 +416,7 @@ assuming constraints body = do
 
   -- | The constraints which must hold for the type to be an instance (none for a variable, or if there is no instance,
   -- which may yet be satisfied at the call site).
-  instanceConditions :: TypeInstance -> Annotated Typed Type -> TypeM [Annotated Typed TypeConstraint]
+  instanceConditions :: TypeInstance -> Typed Type -> TypeM [Typed TypeConstraint]
   instanceConditions cls ty = case view value ty of
     TypePair ty1 ty2 -> conditions (mkName "Pair") [ty1, ty2]
     TypeFn ty1 ty2   -> conditions (mkName "Fn") [ty1, ty2]

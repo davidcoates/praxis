@@ -24,10 +24,10 @@ import           Stage
 import           Term
 
 
-parse :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Annotated Bare a)
-parse _ name term = Parse.run name term :: Praxis (Annotated Bare a)
+parse :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Bare a)
+parse _ name term = Parse.run name term :: Praxis (Bare a)
 
-check :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Annotated Typed a)
+check :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Typed a)
 check ty name term = parse ty name term >>= Check.run
 
 lower :: forall a. IsTerm a => TermT a -> String -> String -> Praxis (Lower.Lowering a)

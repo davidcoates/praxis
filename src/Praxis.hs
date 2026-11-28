@@ -47,7 +47,6 @@ import qualified Eval.State                as Eval
 import qualified Lower.State               as Lower
 import qualified Parse.State               as Parse
 import           Print                     ()
-import           Stage
 import           Term
 
 import qualified Control.Monad.Trans.State as State (get, put)
@@ -182,26 +181,26 @@ runPraxis c = fst <$> runPraxis' c emptyState
 ifFlag :: Praxis () -> Lens' Flags Bool -> Praxis ()
 ifFlag c f = use (flags . f) >>= (flip when) c
 
-freshKindUni :: Praxis (Annotated Kinded Kind)
+freshKindUni :: Praxis (Kinded Kind)
 freshKindUni = do
   (k:ks) <- use (fresh . freshKindUnis)
   fresh . freshKindUnis .= ks
   return (unsourced (KindUni (mkName k)))
 
-freshRef :: Praxis (Annotated Typed Type)
+freshRef :: Praxis (Typed Type)
 freshRef = do
   (l:ls) <- use (fresh . freshRefs)
   fresh . freshRefs .= ls
   return $ unsourced (TypeRef (mkName l))
 
-freshTypeUni :: Flavor -> Praxis (Annotated Typed Type)
+freshTypeUni :: Flavor -> Praxis (Typed Type)
 freshTypeUni f = case f of
   Plain -> freshTypeUni' freshTypeUniPlains
   Ref   -> freshTypeUni' freshTypeUniRefs
   Value -> freshTypeUni' freshTypeUniValues
   View  -> freshTypeUni' freshTypeUniViews
   where
-    freshTypeUni' :: Lens' Fresh [String] -> Praxis (Annotated Typed Type)
+    freshTypeUni' :: Lens' Fresh [String] -> Praxis (Typed Type)
     freshTypeUni' freshTypeUnis = do
       (x:xs) <- use (fresh . freshTypeUnis)
       fresh . freshTypeUnis .= xs

@@ -46,6 +46,9 @@ module Term
 
   , Annotation
   , Annotated
+  , Bare
+  , Kinded
+  , Typed
   , source
   , annotation
   , unsourced
@@ -287,17 +290,23 @@ newtype Requirement a (s :: Stage) = Requirement (Annotated s a)
   deriving (Eq, Ord)
 
 type family Annotation (s :: Stage) a where
-  Annotation Kinded Type = Annotated Kinded Kind
-  Annotation Kinded TypePat = Annotated Kinded Kind
-  Annotation Kinded DeclType = Annotated Kinded Kind
-  Annotation Kinded (Requirement KindConstraint) = KindReason
-  Annotation Typed DataCon = Annotated Typed QType
-  Annotation Typed Exp = Annotated Typed Type
-  Annotation Typed Pat = Annotated Typed Type
-  Annotation Typed (Requirement TypeConstraint) = TypeReason
+  Annotation KindedS Type = Kinded Kind
+  Annotation KindedS TypePat = Kinded Kind
+  Annotation KindedS DeclType = Kinded Kind
+  Annotation KindedS (Requirement KindConstraint) = KindReason
+  Annotation TypedS DataCon = Typed QType
+  Annotation TypedS Exp = Typed Type
+  Annotation TypedS Pat = Typed Type
+  Annotation TypedS (Requirement TypeConstraint) = TypeReason
   Annotation s a = ()
 
 type Annotated (s :: Stage) a = Tag (Maybe Source, Annotation s a) (a s)
+
+type Bare a = Annotated BareS a
+
+type Kinded a = Annotated KindedS a
+
+type Typed a = Annotated TypedS a
 
 source :: Functor f => (Maybe Source -> f (Maybe Source)) -> Annotated s a -> f (Annotated s a)
 source = tag . first
@@ -314,12 +323,12 @@ written x = case view source x of
   Nothing  -> error "written: term has no source"
 
 data TypeReason
-  = TypeReasonApply (Annotated Typed Exp)
-  | TypeReasonBind (Annotated Typed Bind)
+  = TypeReasonApply (Typed Exp)
+  | TypeReasonBind (Typed Bind)
   | TypeReasonCaptured Name
   | TypeReasonCaseCongruence
   | TypeReasonConstructor Name
-  | TypeReasonFunctionCongruence Name (Maybe (Annotated Typed QType))
+  | TypeReasonFunctionCongruence Name (Maybe (Typed QType))
   | TypeReasonHole
   | TypeReasonIfCondition
   | TypeReasonIfCongruence
@@ -329,20 +338,20 @@ data TypeReason
   | TypeReasonNotConsumed Name
   | TypeReasonNotConsumedInBranch Name
   | TypeReasonRead Name
-  | TypeReasonSignature (Annotated Typed Type)
+  | TypeReasonSignature (Typed Type)
   | TypeReasonSpecialization Name
   | TypeReasonSwitchCondition
   | TypeReasonSwitchCongruence
   deriving (Eq, Ord)
 
 data KindReason
-  = KindReasonData Name [Annotated Kinded TypePat]
-  | KindReasonDataCon (Annotated Kinded DataCon)
-  | KindReasonQType (Annotated Kinded QType)
-  | KindReasonTypeApply (Annotated Kinded Type)
-  | KindReasonTypeApplyOp (Annotated Kinded Type)
-  | KindReasonType (Annotated Kinded Type)
-  | KindReasonTypePat (Annotated Kinded TypePat)
+  = KindReasonData Name [Kinded TypePat]
+  | KindReasonDataCon (Kinded DataCon)
+  | KindReasonQType (Kinded QType)
+  | KindReasonTypeApply (Kinded Type)
+  | KindReasonTypeApplyOp (Kinded Type)
+  | KindReasonType (Kinded Type)
+  | KindReasonTypePat (Kinded TypePat)
   deriving (Eq, Ord)
 
 -- TODO what about TypeApply?

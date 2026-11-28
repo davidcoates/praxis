@@ -15,7 +15,7 @@ import           Prelude         hiding (null)
 
 
 -- | The known function implementing an inbuilt at the given function type.
-inbuiltKnown :: Inbuilt -> Type' -> Builder Known
+inbuiltKnown :: Inbuilt -> Typed Type -> Builder Known
 inbuiltKnown inbuilt fnTy = do
   t <- canonType fnTy
   (argTy, retTy) <- case view value t of
@@ -30,7 +30,7 @@ inbuiltKnown inbuilt fnTy = do
     return (Known name argTy retTy)
 
 -- | The body of an inbuilt, given its argument.
-body :: Inbuilt -> Type' -> Type' -> Operand -> Builder Operand
+body :: Inbuilt -> Typed Type -> Typed Type -> Operand -> Builder Operand
 body inbuilt argTy retTy a = case inbuilt of
 
   InbuiltAdd      -> arith "add"
@@ -166,7 +166,7 @@ boundsCheck arr i = do
   newBlock okL
 
 -- | The function underlying a composed closure: @((f, g), x) -> f (g x)@.
-composeImpl :: Type' -> Type' -> Type' -> Type' -> Type' -> Builder Known
+composeImpl :: Typed Type -> Typed Type -> Typed Type -> Typed Type -> Typed Type -> Builder Known
 composeImpl fTy gTy aTy bTy cTy = do
   let implTy = unsourced (TypeFn (unsourced (TypePair (unsourced (TypePair fTy gTy)) aTy)) cTy)
       argTy = unsourced (TypePair (unsourced (TypePair fTy gTy)) aTy)

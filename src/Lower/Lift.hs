@@ -20,7 +20,6 @@ module Lower.Lift
 import           Common
 import           Introspect
 import           Praxis
-import           Stage
 import           Term
 
 import           Control.Monad       (foldM)
@@ -31,15 +30,13 @@ import           Data.Set            (Set)
 import qualified Data.Set            as Set
 
 
-type Type' = Annotated Typed Type
-
-type Captures = [(Name, Type')]
+type Captures = [(Name, Typed Type)]
 
 -- | A function which has been lifted to the top level.
 data Lifted = Lifted
   { liftedName     :: Name
   -- ^ The top-level name of the lifted function.
-  , liftedType     :: Type'
+  , liftedType     :: Typed Type
   -- ^ The type of the lifted function (taking the captures as the first argument component, if there are any).
   , liftedCaptures :: Captures
   }
@@ -54,15 +51,15 @@ data Env = Env
   }
 
 -- | Accumulates lifted top-level declarations.
-type ConvertM = StateT [Annotated Typed Decl] Praxis
+type ConvertM = StateT [Typed Decl] Praxis
 
-emit :: Annotated Typed Decl -> ConvertM ()
+emit :: Typed Decl -> ConvertM ()
 emit decl = modify (++ [decl])
 
 
 -- * Entry points
 
-run :: Annotated Typed Program -> Praxis (Annotated Typed Program)
+run :: Typed Program -> Praxis (Typed Program)
 run (_ :< Program decls) = do
   decls' <- concat <$> mapM convertTopDecl decls
   let result = unsourced (Program decls')
@@ -71,7 +68,7 @@ run (_ :< Program decls) = do
 
 -- | Convert a standalone expression against an already converted program.
 -- Any lifted declarations are appended to the program.
-runExp :: Annotated Typed Program -> Annotated Typed Exp -> Praxis (Annotated Typed Program, Annotated Typed Exp)
+runExp :: Typed Program -> Typed Exp -> Praxis (Typed Program, Typed Exp)
 runExp (_ :< Program decls) exp = do
   (exp', liftedDecls) <- runStateT (convertExp (emptyEnv (mkName "it")) exp) []
   let result = unsourced (Program (decls ++ liftedDecls))
@@ -86,23 +83,23 @@ emptyEnv name = Env { locals = Set.empty, lifted = Map.empty, enclosing = name }
 -- * Declarations
 
 -- | Convert a top-level declaration. Lifted declarations are placed immediately before it.
-convertTopDecl :: Annotated Typed Decl -> Praxis [Annotated Typed Decl]
+convertTopDecl :: Typed Decl -> Praxis [Typed Decl]
 convertTopDecl decl = do
   (decl', liftedDecls) <- runStateT (convertDecl decl) []
   return (liftedDecls ++ [decl'])
 
-convertDecl :: Annotated Typed Decl -> ConvertM (Annotated Typed Decl)
+convertDecl :: Typed Decl -> ConvertM (Typed Decl)
 convertDecl (a :< decl) = (a :<) <$> case decl of
   DeclTerm dt -> DeclTerm <$> convertDeclTerm dt
   DeclRec ds  -> DeclRec <$> mapM convertDeclRec ds
   _           -> return decl
 
-convertDeclRec :: Annotated Typed DeclRec -> ConvertM (Annotated Typed DeclRec)
+convertDeclRec :: Typed DeclRec -> ConvertM (Typed DeclRec)
 convertDeclRec (a :< dr) = (a :<) <$> case dr of
   DeclRecTerm dt -> DeclRecTerm <$> convertDeclTerm dt
   _              -> return dr
 
-convertDeclTerm :: Annotated Typed DeclTerm -> ConvertM (Annotated Typed DeclTerm)
+convertDeclTerm :: Typed DeclTerm -> ConvertM (Typed DeclTerm)
 convertDeclTerm (a :< DeclTermVar name qTy body) = do
   let env = emptyEnv name
   body' <- case view value body of
@@ -114,7 +111,7 @@ convertDeclTerm dt = return dt
 
 -- * Expressions
 
-convertExp :: Env -> Annotated Typed Exp -> ConvertM (Annotated Typed Exp)
+convertExp :: Env -> Typed Exp -> ConvertM (Typed Exp)
 convertExp env ((src, ty) :< exp) = case exp of
 
   Var name | Just l <- Map.lookup name (lifted env) -> return (reference src ty l)
@@ -159,13 +156,13 @@ convertExp env ((src, ty) :< exp) = case exp of
       l <- liftFunction code ty caps fn'
       return (reference src ty l)
 
-    convertChild :: forall a. IsTerm a => Annotated Typed a -> ConvertM (Annotated Typed a)
+    convertChild :: forall a. IsTerm a => Typed a -> ConvertM (Typed a)
     convertChild child = case typeof (view value child) of
       ExpT -> convertExp env child
       _    -> return child
 
     -- Process one declaration of a where block, either lifting it (if it is a function) or turning it in to a let binding.
-    whereDecl :: (Env, [(Name, Annotated Typed Exp)]) -> Annotated Typed DeclTerm -> ConvertM (Env, [(Name, Annotated Typed Exp)])
+    whereDecl :: (Env, [(Name, Typed Exp)]) -> Typed DeclTerm -> ConvertM (Env, [(Name, Typed Exp)])
     whereDecl (env, binds) (_ :< DeclTermVar name _ rhs) = case view value rhs of
       Lambda _ _ -> liftWhere
       _ -> do
@@ -180,11 +177,11 @@ convertExp env ((src, ty) :< exp) = case exp of
           return (env { lifted = Map.insert name l (lifted env) }, binds)
     whereDecl acc _ = return acc
 
-convertAlt :: Env -> (Annotated Typed Pat, Annotated Typed Exp) -> ConvertM (Annotated Typed Pat, Annotated Typed Exp)
+convertAlt :: Env -> (Typed Pat, Typed Exp) -> ConvertM (Typed Pat, Typed Exp)
 convertAlt env (pat, exp) = (pat,) <$> convertExp (bind (patNames pat) env) exp
 
 -- | Convert the body of a 'Lambda', leaving the 'Lambda' itself in place.
-convertFunction :: Env -> Annotated Typed Exp -> ConvertM (Annotated Typed Exp)
+convertFunction :: Env -> Typed Exp -> ConvertM (Typed Exp)
 convertFunction env ((src, ty) :< fn) = ((src, ty) :<) <$> case fn of
   Lambda pat body -> Lambda pat <$> convertExp (bind (patNames pat) env) body
   _               -> error "expected a function"
@@ -196,7 +193,7 @@ bind names env = env { locals = locals env <> names }
 -- * Lifting
 
 -- | Emit a top-level declaration for a function with the given captures, returning how to refer to it.
-liftFunction :: Name -> Type' -> Captures -> Annotated Typed Exp -> ConvertM Lifted
+liftFunction :: Name -> Typed Type -> Captures -> Typed Exp -> ConvertM Lifted
 liftFunction code fnTy caps fn = do
   let
     (liftedTy, body) = case caps of
@@ -209,13 +206,13 @@ liftFunction code fnTy caps fn = do
   return Lifted { liftedName = code, liftedType = liftedTy, liftedCaptures = caps }
 
 -- | A reference to a lifted function as a value.
-reference :: Maybe Source -> Type' -> Lifted -> Annotated Typed Exp
+reference :: Maybe Source -> Typed Type -> Lifted -> Typed Exp
 reference src ty l = case liftedCaptures l of
   []   -> (src, ty) :< Var (liftedName l)
   caps -> (src, ty) :< Closure caps (liftedName l)
 
 -- | A direct call to a lifted function.
-call :: Maybe Source -> Type' -> Lifted -> Annotated Typed Exp -> Annotated Typed Exp
+call :: Maybe Source -> Typed Type -> Lifted -> Typed Exp -> Typed Exp
 call src ty l arg = (src, ty) :< Apply code arg' where
   code = (Nothing, liftedType l) :< Var (liftedName l)
   arg' = case liftedCaptures l of
@@ -223,7 +220,7 @@ call src ty l arg = (src, ty) :< Apply code arg' where
     caps -> (Nothing, unsourced (TypePair (tupleType (map snd caps)) (view annotation arg))) :< Pair (tupleExp caps) arg
 
 -- | The type of a function with the given (non-empty) captures, lifted from the given function type.
-liftedFnType :: Captures -> Type' -> Type'
+liftedFnType :: Captures -> Typed Type -> Typed Type
 liftedFnType caps (_ :< TypeFn argTy retTy) = unsourced (TypeFn (unsourced (TypePair (tupleType (map snd caps)) argTy)) retTy)
 liftedFnType _ _                            = error "expected a function type"
 
@@ -231,17 +228,17 @@ liftedFnType _ _                            = error "expected a function type"
 -- * Capture tuples
 
 -- | Captured values are packed in to a right-nested tuple.
-tupleType :: [Type'] -> Type'
+tupleType :: [Typed Type] -> Typed Type
 tupleType []       = unsourced TypeUnit
 tupleType [t]      = t
 tupleType (t : ts) = unsourced (TypePair t (tupleType ts))
 
-tuplePat :: Captures -> Annotated Typed Pat
+tuplePat :: Captures -> Typed Pat
 tuplePat []             = (Nothing, unsourced TypeUnit) :< PatUnit
 tuplePat [(n, t)]       = (Nothing, t) :< PatVar n
 tuplePat ((n, t) : cs)  = (Nothing, tupleType (t : map snd cs)) :< PatPair ((Nothing, t) :< PatVar n) (tuplePat cs)
 
-tupleExp :: Captures -> Annotated Typed Exp
+tupleExp :: Captures -> Typed Exp
 tupleExp []             = (Nothing, unsourced TypeUnit) :< Unit
 tupleExp [(n, t)]       = (Nothing, t) :< Var n
 tupleExp ((n, t) : cs)  = (Nothing, tupleType (t : map snd cs)) :< Pair ((Nothing, t) :< Var n) (tupleExp cs)
@@ -250,11 +247,11 @@ tupleExp ((n, t) : cs)  = (Nothing, tupleType (t : map snd cs)) :< Pair ((Nothin
 -- * Free variables
 
 -- | The local variables captured by a function, with their types.
-captures :: Env -> Annotated Typed Exp -> Captures
+captures :: Env -> Typed Exp -> Captures
 captures env fn = Map.toAscList (Map.filterWithKey (\name _ -> name `Set.member` locals env) (freeVars fn))
 
 -- | The free variables of an expression, with their types.
-freeVars :: Annotated Typed Exp -> Map Name Type'
+freeVars :: Typed Exp -> Map Name (Typed Type)
 freeVars ((_, ty) :< exp) = case exp of
   Var name             -> Map.singleton name ty
   Closure caps _       -> Map.fromList caps
@@ -267,7 +264,7 @@ freeVars ((_, ty) :< exp) = case exp of
     alt (pat, body) = freeVars body `without` patNames pat
     whereDecl (_ :< DeclTermVar name _ rhs) rest = freeVars rhs <> Map.delete name rest
     whereDecl _ rest = rest
-    child :: forall a. IsTerm a => Annotated Typed a -> Const (Map Name Type') (Annotated Typed a)
+    child :: forall a. IsTerm a => Typed a -> Const (Map Name (Typed Type)) (Typed a)
     child term = case typeof (view value term) of
       ExpT -> Const (freeVars term)
       _    -> Const Map.empty
@@ -275,5 +272,5 @@ freeVars ((_, ty) :< exp) = case exp of
 without :: Map Name a -> Set Name -> Map Name a
 without = Map.withoutKeys
 
-patNames :: Annotated Typed Pat -> Set Name
+patNames :: Typed Pat -> Set Name
 patNames = Set.fromList . map fst . patVars

@@ -17,7 +17,6 @@ module Parse.State
   ) where
 
 import           Common
-import           Stage
 import           Term
 
 import           Data.Array      (array)
@@ -33,9 +32,9 @@ data Fixity
   | Closed
   deriving (Eq, Ord)
 
-type OpDefinitions = Map (Annotated Bare Op) (Name, Fixity)
+type OpDefinitions = Map (Bare Op) (Name, Fixity)
 
-type OpNodes = [[Annotated Bare Op]]
+type OpNodes = [[Bare Op]]
 
 data OpState = OpState
   { _definitions :: OpDefinitions
@@ -54,7 +53,7 @@ emptyOpState = OpState
 
 data State = State
   { _opState      :: OpState
-  , _typeSynonyms :: Map Name (Annotated Bare Type)
+  , _typeSynonyms :: Map Name (Bare Type)
   }
 
 makeLenses ''State

@@ -6,24 +6,24 @@ module Stage
 
 
 data Stage
-  = Bare
-  | Kinded
-  | Typed
+  = BareS
+  | KindedS
+  | TypedS
   deriving Eq
 
 data StageT (s :: Stage) where
-  BareT   :: StageT Bare
-  KindedT :: StageT Kinded
-  TypedT  :: StageT Typed
+  BareT   :: StageT BareS
+  KindedT :: StageT KindedS
+  TypedT  :: StageT TypedS
 
 class IsStage (s :: Stage) where
   stageT :: StageT s
 
-instance IsStage Bare where
+instance IsStage BareS where
   stageT = BareT
 
-instance IsStage Kinded where
+instance IsStage KindedS where
   stageT = KindedT
 
-instance IsStage Typed where
+instance IsStage TypedS where
   stageT = TypedT

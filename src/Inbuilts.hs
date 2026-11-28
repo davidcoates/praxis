@@ -15,7 +15,6 @@ import           Common
 import qualified Parse             (run)
 import           Praxis
 import           Prelude           hiding (drop)
-import           Stage
 import           Term              hiding (Lit (..), Pair, Unit)
 
 import qualified Data.Map.Strict   as Map
@@ -56,19 +55,19 @@ initialStorageEnv = Map.fromList
   ]
 
 
-integral :: Annotated Typed Type -> Annotated Typed TypeConstraint
+integral :: Typed Type -> Typed TypeConstraint
 integral t = unsourced (TypeIsInstance Integral t)
 
-clone :: Annotated Typed Type -> Annotated Typed TypeConstraint
+clone :: Typed Type -> Typed TypeConstraint
 clone t = unsourced (TypeIsInstance Clone t)
 
-drop :: Annotated Typed Type -> Annotated Typed TypeConstraint
+drop :: Typed Type -> Typed TypeConstraint
 drop t = unsourced (TypeIsInstance Drop t)
 
-copy :: Annotated Typed Type -> Annotated Typed TypeConstraint
+copy :: Typed Type -> Typed TypeConstraint
 copy t = unsourced (TypeIsInstance Copy t)
 
-capture :: Annotated Typed Type -> Annotated Typed TypeConstraint
+capture :: Typed Type -> Typed TypeConstraint
 capture t = unsourced (TypeIsInstance Capture t)
 
 initialInstanceEnv :: InstanceEnv
@@ -128,7 +127,7 @@ initialInstanceEnv = Map.fromList
       ]
 
 
-inbuilts :: [(Inbuilt, Annotated Typed QType)]
+inbuilts :: [(Inbuilt, Typed QType)]
 inbuilts =
   [ (InbuiltAdd,      poly [pa] [integral a] (fn (pair a a) a))                     -- forall a | a : Integral. (a, a) -> a  (TODO should be Num, not Integral)
   , (InbuiltSubtract, poly [pa] [integral a] (fn (pair a a) a))                     -- forall a | a : Integral. (a, a) -> a
@@ -187,7 +186,7 @@ runWithPrelude c = runPraxis (importPrelude >> c) where
     checkState . kindState . storageEnv .= initialStorageEnv
     checkState . typeState . inbuiltEnv .= initialInbuiltEnv
     flags . silent .= True
-    Parse.run "<prelude>" prelude :: Praxis (Annotated Bare Program)
+    Parse.run "<prelude>" prelude :: Praxis (Bare Program)
     flags . silent .= False
 
 

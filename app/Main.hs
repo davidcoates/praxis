@@ -8,7 +8,6 @@ import           Introspect
 import           Praxis
 import           Util               (eval, lower)
 
-import           Data.List          (delete)
 import           System.Environment
 import           System.Exit        (exitFailure)
 import           System.FilePath    (dropExtension, hasExtension)
@@ -28,30 +27,11 @@ data Mode = Interactive (Maybe FilePath)
           | Compile FilePath FilePath Bool
           -- ^ Input, output, and whether to stop after writing the LLVM IR
 
--- TODO could use a State monad but doesn't play nicely with the Praxis monad
-parseFilename :: [String] -> Praxis ([String], Maybe FilePath)
-parseFilename args = return $ case args of
+parseFilename :: [String] -> ([String], Maybe FilePath)
+parseFilename args = case args of
   (('-':_):_) -> (args, Nothing)
   (file:args) -> (args, Just file)
   _           -> (args, Nothing)
-
-parseHelp :: [String] -> Praxis [String]
-parseHelp args = if "-h" `elem` args then help else return args
-
-parseDebug :: [String] -> Praxis [String]
-parseDebug args = if "-d" `elem` args
-  then do
-    flags . debug .= True
-    return (delete "-d" args)
-  else return args
-
-parseInteractive :: [String] -> Praxis ([String], Bool)
-parseInteractive args = if "-i" `elem` args
-  then return (delete "-i" args, True)
-  else return (args, False)
-
-parseCompile :: [String] -> Praxis ([String], Bool, Bool)
-parseCompile args = return (delete "--emit-llvm" (delete "-c" args), "-c" `elem` args, "--emit-llvm" `elem` args)
 
 parseOutput :: [String] -> Praxis ([String], Maybe FilePath)
 parseOutput args = case break (== "-o") args of
@@ -62,22 +42,22 @@ parseOutput args = case break (== "-o") args of
 parseOpts :: [String] -> Praxis Mode
 parseOpts args = do
   context .= "initial"
-  args <- parseHelp args
-  args <- parseDebug args
-  (args, interactive) <- parseInteractive args
-  (args, compile, emitLLVM) <- parseCompile args
-  (args, output) <- parseOutput args
-  (args, file) <- parseFilename args
-  when (not (null args)) $ throw (pretty "unknown option: " <> pretty (unwords args))
-  if interactive
+  let has flag = flag `elem` args
+      rest = filter (`notElem` ["-h", "-d", "-i", "-c", "--emit-llvm"]) args
+  when (has "-h") help
+  when (has "-d") (flags . debug .= True)
+  (rest, output) <- parseOutput rest
+  (rest, file) <- pure (parseFilename rest)
+  when (not (null rest)) $ throw (pretty "unknown option: " <> pretty (unwords rest))
+  if has "-i"
     then return (Interactive file)
     else case file of
       Just file
-        | compile || emitLLVM -> do
+        | has "-c" || has "--emit-llvm" -> do
             let out = case output of
                   Just out -> out
                   Nothing  -> if hasExtension file then dropExtension file else file ++ ".out"
-            return (Compile file out emitLLVM)
+            return (Compile file out (has "--emit-llvm"))
         | otherwise -> return (Interpret file)
       Nothing -> throw (pretty "missing file")
 

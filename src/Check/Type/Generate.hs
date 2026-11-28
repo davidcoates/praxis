@@ -17,6 +17,7 @@ import           Term
 import           Control.Monad       (replicateM)
 import           Control.Monad.Trans (lift)
 import           Data.Foldable       (foldMap, foldlM)
+import           Data.Graph          (SCC (..), stronglyConnComp)
 import           Data.List           (nub, partition, sort)
 import qualified Data.Map.Strict     as Map
 import           Data.Maybe          (isJust, mapMaybe)
@@ -205,6 +206,13 @@ generateDecl (a@(src, _) :< decl) = (a :<) <$> case decl of
     unless (isDistinct names) $ lift $ throwAt TypeCheck src ("recursive declarations are not distinct" :: String)
     actions <- traverse preDeclare decls
     decls <- series actions
+    let
+      renames = Set.fromList [ rename | (_ :< DeclRecTerm (_ :< DeclTermVar rename _ _)) <- decls ]
+      var :: Annotated TypeCheck Exp -> Set.Set Name
+      var (_ :< exp) = case exp of { Var name -> Set.singleton name; _ -> Set.empty }
+      refs exp = Set.toList (renames `Set.intersection` extract (embedMonoid var) exp)
+      sccs = stronglyConnComp [ ((src, rename), rename, refs exp) | (_ :< DeclRecTerm ((src, _) :< DeclTermVar rename _ exp)) <- decls ]
+    lift $ series [ throwAt TypeCheck src ("variable " <> pretty rename <> " is not recursive") | AcyclicSCC (src, rename) <- sccs ]
     return (DeclRec decls)
     where
       getTypeFromSig :: Maybe (Annotated KindCheck QType) -> TypeM (Annotated TypeCheck QType)

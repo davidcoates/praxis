@@ -16,6 +16,7 @@ import           Term
 
 import           Control.Monad       (forM_)
 import           Control.Monad.Trans (lift)
+import           Data.Graph          (SCC (..), stronglyConnComp)
 import           Data.List           (nub, sort)
 import qualified Data.Map.Strict     as Map
 import qualified Data.Set            as Set
@@ -198,6 +199,13 @@ generateDecl (a :< decl) = (a :<) <$> case decl of
   DeclRec decls -> do
     actions <- traverse preDeclare decls
     decls <- series actions
+    let
+      names = Set.fromList [ name | (_ :< DeclRecType (_ :< DeclTypeData _ name _ _)) <- decls ]
+      con :: Annotated KindCheck Type -> Set.Set Name
+      con (_ :< ty) = case ty of { TypeCon name -> Set.singleton name; _ -> Set.empty }
+      refs alts = Set.toList (names `Set.intersection` foldMap (extract (embedMonoid con)) alts)
+      sccs = stronglyConnComp [ ((src, name), name, refs alts) | (_ :< DeclRecType ((src, _) :< DeclTypeData _ name _ alts)) <- decls ]
+    lift $ series [ throwAt KindCheck src ("type " <> pretty name <> " is not recursive") | AcyclicSCC (src, name) <- sccs ]
     return (DeclRec decls)
      where
       declTypeName (_ :< DeclTypeData _ name _ _) = name

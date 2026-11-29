@@ -434,6 +434,15 @@ main () = do
 |] "" "1\nerror: inexhaustive switch\nexit code 1\n"
 
 
+  compiled clang "array too large" [r|
+main : () -> ()
+main () = do
+  let a = new_array (2305843009213693952, \() -> (7 : I64))
+  put_int (len_array &a)
+  drop a
+|] "" "error: array too large\nexit code 1\n"
+
+
   compiled clang "missing main" [r|
 f : I32 -> I32
 f n = n

@@ -191,7 +191,9 @@ evalInbuilt inbuilt tys = return $ case inbuilt of
   InbuiltPutStrLn -> Value.Fn (\(Value.String s) -> liftIOUnsafe (putStrLn s) >> pure Value.Unit)
   InbuiltCompose  -> Value.Fn (\(Value.Pair (Value.Fn f) (Value.Fn g)) -> pure (Value.Fn (\x -> g x >>= f)))
   InbuiltPrint    -> Value.Fn (\x -> liftIOUnsafe (print x) >> pure Value.Unit)
-  InbuiltNewArray -> Value.Fn (\(Value.Pair (Value.USize n) (Value.Fn f)) -> replicateM (fromIntegral n) (f Value.Unit) >>= Value.newArray)
+  InbuiltNewArray -> Value.Fn $ \(Value.Pair (Value.USize n) (Value.Fn f)) -> do
+    when (toInteger n > toInteger (maxBound :: Int)) $ throw ("array too large" :: String)
+    replicateM (fromIntegral n) (f Value.Unit) >>= Value.newArray
   InbuiltAtArray  -> Value.Fn (\(Value.Pair (Value.Array a) (Value.USize i)) -> Value.readArray a i)
   InbuiltLenArray -> Value.Fn (\(Value.Array a) -> Value.USize <$> Value.lenArray a)
   InbuiltSetArray -> Value.Fn (\(Value.Pair (Value.Array a) (Value.Pair (Value.USize i) e)) -> Value.writeArray a i e >> pure (Value.Array a))

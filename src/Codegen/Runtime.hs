@@ -27,10 +27,18 @@ void praxis_abort(const char* msg) {
   exit(1);
 }
 
-void* praxis_alloc(int64_t size) {
-  void* p = malloc(size > 0 ? (size_t)size : 1);
+void* praxis_alloc(uint64_t size) {
+  void* p = malloc(size != 0 ? size : 1);
   if (p == NULL) praxis_abort("out of memory");
   return p;
+}
+
+/* Arrays: { int64 length, elements.. } */
+void* praxis_alloc_array(uint64_t length, uint64_t elem_size) {
+  uint64_t bytes, size;
+  if (__builtin_mul_overflow(length, elem_size, &bytes) || __builtin_add_overflow(bytes, sizeof(int64_t), &size))
+    praxis_abort("array too large");
+  return praxis_alloc(size);
 }
 
 void praxis_free(void* p) {

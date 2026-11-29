@@ -84,9 +84,7 @@ body inbuilt argTy retTy a = case inbuilt of
     let (_ :< TypeApply _ elemTy) = retTy
     (n, initFn) <- unpair a
     et <- lowerType elemTy
-    bytes <- instr i64 (Arith "mul" n (intConst i64 (toInteger (sizeOf et))))
-    size <- instr i64 (Arith "add" bytes (intConst i64 8))
-    arr <- runtimeCall "praxis_alloc" Ptr [size]
+    arr <- runtimeCall "praxis_alloc_array" Ptr [n, intConst i64 (toInteger (sizeOf et))]
     instr_ (Store n arr)
     forLoop n $ \i -> do
       e <- callClosureBorrowed elemTy initFn unitConst

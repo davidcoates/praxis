@@ -11,7 +11,7 @@ import           Data.Array          (bounds, elems, listArray)
 import qualified Data.Array          as Array
 import           Data.Foldable       (asum)
 import           Data.Graph          (Graph, Vertex, reachable, vertices)
-import           Data.List           (minimumBy)
+import           Data.List           (minimumBy, nub)
 import qualified Data.Map.Strict     as Map
 import           Data.Ord            (comparing)
 
@@ -64,7 +64,7 @@ run src exp ts = case runParser (exp <* eof) ts of
 
 -- The transitive closure of a precedence graph
 closure :: Graph -> Graph
-closure g = listArray (bounds g) (map (concatMap (reachable g)) (elems g))
+closure g = listArray (bounds g) (map (nub . concatMap (reachable g)) (elems g))
 
 parse :: Maybe Source -> Toks -> Praxis (Bare Exp)
 parse src ts = do

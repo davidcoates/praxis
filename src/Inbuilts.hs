@@ -226,7 +226,10 @@ operator (_ || _) = or where
   precedence below (_ && _)
 
 operator (_ == _) = eq where
-  precedence below (_ + _)
+  precedence
+    below (_ + _)
+    below (! _)
+    above (_ && _)
 
 operator (_ != _) = neq where
   precedence equal (_ == _)

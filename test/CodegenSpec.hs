@@ -139,7 +139,7 @@ main () = do
   put_int (18446744073709551615 : U64)
   print ((3 : U8) < 2, (-1 : I8) < 1, (200 : U8) > 100)
   print (!True, True && False, False || True)
-  print (if 1 != 2 then 'y' else 'n')
+  print (if 1 != 2 && 2 < 3 then 'y' else 'n')
 |] "" "-1\n0\n1\n0\n65535\n-1\n9223372036854775807\n18446744073709551615\n(False, (True, True))\n(False, (False, True))\n'y'\n"
 
 

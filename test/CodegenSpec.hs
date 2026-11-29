@@ -314,6 +314,11 @@ unwrap (o, d) = case o of
   Some x  -> x
   None () -> d
 
+head : forall ?v a | ?v List a : Drop. ?v List a -> Option (?v a)
+head = cases
+  Cons (x, _) -> Some x
+  Nil ()      -> None ()
+
 keep : List I32 -> List I32
 keep = cases
   l@(Nil ())      -> l
@@ -348,7 +353,12 @@ main () = do
   let t = Node (Leaf 1, Leaf 2)
   print &t
   drop t
-|] "" "6\n6\nCons ((1, 1), Cons ((2, 2), Cons ((3, 3), Nil ())))\n12\n3\n4\n9\nCons (11, Nil ())\nCons (('a', 'a'), Nil ())\n12\n5\nNode (Leaf 1, Leaf 2)\n"
+  let ss = Cons ("s" : String, Nil ())
+  read ss in case head ss of
+    Some s  -> put_str_ln s
+    None () -> ()
+  drop ss
+|] "" "6\n6\nCons ((1, 1), Cons ((2, 2), Cons ((3, 3), Nil ())))\n12\n3\n4\n9\nCons (11, Nil ())\nCons (('a', 'a'), Nil ())\n12\n5\nNode (Leaf 1, Leaf 2)\ns\n"
 
 
   program clang "globals" [r|

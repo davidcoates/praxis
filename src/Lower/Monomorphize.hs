@@ -6,7 +6,7 @@ module Lower.Monomorphize
   , specKey
   ) where
 
-import           Check.Type.Instance (unapplyTypeCon)
+import           Check.Type.Instance (Truth (..), isRef, unapplyTypeCon)
 import           Check.Type.Solve    (normalize)
 import           Check.Type.State    (emptyTypeLocal)
 import           Common
@@ -124,15 +124,14 @@ isPolymorphic _                                               = False
 -- ref or value. So collapse all TypeRef labels to a canonical one, and treat all
 -- concrete ref-flavored views identically.
 normalizeSubst :: Substitution TypedS -> Substitution TypedS
-normalizeSubst = map normPair
+normalizeSubst = map (over second (sub (embedSub canonical)))
   where
     canonicalRef = unsourced (TypeRef (mkName "r"))
-    normPair (pat, ty) = case view value pat of
-      TypePatVar Ref _  -> (pat, canonicalRef)
-      TypePatVar View _ -> case view value ty of
-        TypeRef _ -> (pat, canonicalRef)
-        _         -> (pat, ty)
-      _                 -> (pat, ty)
+    canonical :: Typed Type -> Maybe (Typed Type)
+    canonical op = case view value op of
+      TypeRef _                     -> Just canonicalRef
+      TypeSetOp _ | isRef op == Yes -> Just canonicalRef
+      _                             -> Nothing
 
 -- | Strip view-application wrappers (TypeApplyOp) from the outermost type.
 stripViews :: Annotated s Type -> Annotated s Type

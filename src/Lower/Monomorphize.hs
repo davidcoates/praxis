@@ -274,13 +274,17 @@ monomorphizeProgram (_ :< Program decls) = do
 
     -- Second pass: emit non-polymorphic declarations
     emitDecl :: Typed Decl -> MonoM ()
-    emitDecl ann = case view value ann of
+    emitDecl (a :< decl) = case decl of
       DeclTerm dt | isPolymorphic dt -> return ()
-      DeclRec ds  | any (isPolyRec . view value) ds -> return ()
+      DeclRec ds  -> case filter (not . isPolyRec . view value) ds of
+        []    -> return ()
+        monos -> emit (a :< DeclRec monos)
       DeclType dt | isPolymorphicDT dt -> return ()
-      _ -> do
-        monoDecl <- monomorphize ann
-        topLevelDecls %= (++ [monoDecl])
+      _ -> emit (a :< decl)
+      where
+        emit decl = do
+          monoDecl <- monomorphize decl
+          topLevelDecls %= (++ [monoDecl])
 
     isPolymorphicDT :: Typed DeclType -> Bool
     isPolymorphicDT (_ :< DeclTypeData _ _ typePats _) = not (null typePats)

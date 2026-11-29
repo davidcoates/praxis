@@ -262,7 +262,9 @@ main () = do
 
 
   program clang "boxed lists" [r|
-rec datatype List a = Nil () | Cons (a, List a)
+rec
+  datatype List a = Nil () | Cons (a, List a)
+  datatype Tree = Leaf I32 | Node (Tree, Tree)
 
 datatype Option a = None () | Some a
 
@@ -343,7 +345,10 @@ main () = do
   put_int (sum &k + length &e)
   drop k
   drop e
-|] "" "6\n6\nCons ((1, 1), Cons ((2, 2), Cons ((3, 3), Nil ())))\n12\n3\n4\n9\nCons (11, Nil ())\nCons (('a', 'a'), Nil ())\n12\n5\n"
+  let t = Node (Leaf 1, Leaf 2)
+  print &t
+  drop t
+|] "" "6\n6\nCons ((1, 1), Cons ((2, 2), Cons ((3, 3), Nil ())))\n12\n3\n4\n9\nCons (11, Nil ())\nCons (('a', 'a'), Nil ())\n12\n5\nNode (Leaf 1, Leaf 2)\n"
 
 
   program clang "globals" [r|

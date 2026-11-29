@@ -84,6 +84,25 @@ rec
       runEvaluate program "is_odd 2" `shouldReturn` "False"
       runEvaluate program "is_odd 3" `shouldReturn` "True"
 
+    describe "with a polymorphic member" $ do
+
+      let program = [r|
+rec
+  is_even : forall a | a : Drop. (a, I32) -> Bool
+  is_even = cases
+    (_, 0) -> True
+    (_, n) -> is_odd (n - 1)
+
+  is_odd : I32 -> Bool
+  is_odd = cases
+    0 -> False
+    n -> is_even ((), n - 1)
+|]
+
+      it "evals" $ do
+        runEvaluate program "is_even ('c', 4)" `shouldReturn` "True"
+        runEvaluate program "is_odd 2" `shouldReturn` "False"
+
 
   describe "datatype declared after its use" $ do
 

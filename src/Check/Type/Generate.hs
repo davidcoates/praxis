@@ -516,69 +516,68 @@ generatePat :: Kinded Pat -> TypeM (Typed Pat)
 generatePat pat = do
   let names = map fst (patVars pat)
   unless (isDistinct names) $ lift $ throwAt (view source pat) ("variables are not distinct" :: String)
-  (_, pat, _) <- generatePat' True id pat
+  (_, pat) <- generatePat' True id pat
   return pat
 
--- | The flag says whether a hole discards its value. Under an as-pattern it does not, since the alias owns the value.
-generatePat' :: Bool -> (Typed Type -> Typed Type) -> Kinded Pat -> TypeM (Typed Type, Typed Pat, Bool)
-generatePat' discards wrap ((src, _) :< pat) = (\(ty, pat, aliased) -> (ty, (src, wrap ty) :< pat, aliased)) <$> case pat of
+-- | @discards@ says whether a hole discards its value. Under an as-pattern it does not, since the alias owns the value.
+-- @applyViews@ applies the views of the enclosing patterns, giving the type of a variable bound here. Returns the type
+-- of the pattern without those views, and the pattern annotated with them applied.
+generatePat' :: Bool -> (Typed Type -> Typed Type) -> Kinded Pat -> TypeM (Typed Type, Typed Pat)
+generatePat' discards applyViews ((src, _) :< pat) = (\(ty, pat) -> (ty, (src, applyViews ty) :< pat)) <$> case pat of
 
-  PatAt name pat -> do
-    (ty, pat, aliased) <- generatePat' False wrap pat
+  PatAt name inner -> do
+    (ty, inner') <- generatePat' False applyViews inner
     rename <- introVar src name (mono ty)
-    when aliased $ require $ (src, TypeReasonMultiAlias name) :< Requirement (copy ty)
-    return (ty, PatAt rename pat, True)
+    unless (null (patVars inner)) $ require $ (src, TypeReasonMultiAlias name) :< Requirement (copy ty)
+    return (ty, PatAt rename inner')
 
   PatData name pat -> do
     qTy <- lookupCon src name
     (conTy, _) <- specializeQType src name qTy
-    layer <- freshLayer
+    applyView <- freshApplyView
     case (conTy, pat) of
       (_ :< TypeFn argTy retTy, Just pat) -> do
-        (patArgTy, pat, aliased) <- generatePat' discards (wrap . layer) pat
+        (patArgTy, pat) <- generatePat' discards (applyViews . applyView) pat
         require $ (src, TypeReasonConstructor name) :< Requirement (unsourced (TypeIsEq patArgTy argTy))
-        return (layer retTy, PatData name (Just pat), aliased)
+        return (applyView retTy, PatData name (Just pat))
       (_ :< TypeFn _ _, Nothing) -> lift $ throwAt src $ "missing argument in constructor pattern " <> pretty name
       (_, Just _) -> lift $ throwAt src $ "unexpected argument in constructor pattern " <> pretty name
-      (_, Nothing) -> return (layer conTy, PatData name Nothing, False)
-
-  PatHole | not discards -> do
-    ty <- lift $ freshTypeUni Plain
-    return (ty, PatHole, False)
+      (_, Nothing) -> return (applyView conTy, PatData name Nothing)
 
   PatHole -> do
-    -- treat this as a variable, so that it is dropped like any other unused variable
     ty <- lift $ freshTypeUni Plain
-    name <- introHole (mono (wrap ty))
-    -- the discarded value must be disposable
-    require $ (src, TypeReasonHole) :< Requirement (drop (wrap ty))
-    return (ty, PatVar name, False)
+    if not discards then return (ty, PatHole) else do
+      -- treat this as a variable, so that it is dropped like any other unused variable
+      name <- introHole (mono (applyViews ty))
+      -- the discarded value must be disposable
+      require $ (src, TypeReasonHole) :< Requirement (drop (applyViews ty))
+      return (ty, PatVar name)
 
   -- TODO think about how view literals would work, e.g. x@"abc"
-  PatLit lit -> (\ty -> (ty, PatLit lit, False)) <$> case lit of
+  PatLit lit -> (\ty -> (ty, PatLit lit)) <$> case lit of
     Bool _    -> return (unsourced (TypeCon (mkName "Bool")))
     Char _    -> return (unsourced (TypeCon (mkName "Char")))
     Integer n -> generateInteger src n
     String _  -> return (unsourced (TypeCon (mkName "String")))
 
   PatPair pat1 pat2 -> do
-    layer <- freshLayer
-    (ty1, pat1, aliased1) <- generatePat' discards (wrap . layer) pat1
-    (ty2, pat2, aliased2) <- generatePat' discards (wrap . layer) pat2
-    let ty = layer (unsourced (TypePair ty1 ty2))
-    return (ty, PatPair pat1 pat2, aliased1 || aliased2)
+    applyView <- freshApplyView
+    (ty1, pat1) <- generatePat' discards (applyViews . applyView) pat1
+    (ty2, pat2) <- generatePat' discards (applyViews . applyView) pat2
+    let ty = applyView (unsourced (TypePair ty1 ty2))
+    return (ty, PatPair pat1 pat2)
 
   PatUnit -> do
     let ty = unsourced TypeUnit
-    return (ty, PatUnit, False)
+    return (ty, PatUnit)
 
   PatVar name -> do
     ty <- lift $ freshTypeUni Plain
-    rename <- introVar src name (mono (wrap ty))
-    return (ty, PatVar rename, True)
+    rename <- introVar src name (mono (applyViews ty))
+    return (ty, PatVar rename)
 
   where
-    freshLayer :: TypeM (Typed Type -> Typed Type)
-    freshLayer = do
+    freshApplyView :: TypeM (Typed Type -> Typed Type)
+    freshApplyView = do
       op <- lift $ freshTypeUni View
       return $ \ty -> unsourced (TypeApplyOp op ty)

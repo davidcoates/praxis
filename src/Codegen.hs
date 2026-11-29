@@ -76,9 +76,10 @@ genProgram entry (_ :< Program decls) = do
   case entry of
     Nothing -> codegenError "missing main function"
     Just name -> do
-      k <- lookupKnown name
+      let unitTy = unsourced TypeUnit
+          mainTy = unsourced (TypeFn unitTy unitTy)
       defineExported "praxis_main" Void [] $ \[] -> do
-        _ <- callKnown k unitConst
+        _ <- genApply Map.empty unitTy ((Nothing, mainTy) :< Var name) ((Nothing, unitTy) :< Unit)
         terminate RetVoid
 
 declTerms :: Typed Decl -> [Typed DeclTerm]

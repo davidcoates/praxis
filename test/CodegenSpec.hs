@@ -469,3 +469,11 @@ main () = put_int (get_int () : U8)
 f : I32 -> I32
 f n = n
 |] "" "codegen error: missing main function"
+
+
+  program clang "main as a value" [r|
+hello : () -> ()
+hello () = put_str_ln "hi"
+
+main = compose (hello, hello)
+|] "" "hi\nhi\n"

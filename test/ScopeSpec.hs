@@ -63,6 +63,24 @@ datatype Foo = Bar | Baz
 
     it "does not check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` "kind check error at <program>:2:1: type Foo redeclared"
 
+    describe "as a synonym" $ do
+
+      let program = trim [r|
+datatype Foo = Foo ()
+using Foo = I32
+|]
+
+      it "does not parse" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` "parse error at <program>:2:1: type Foo redeclared"
+
+    describe "by a later data type" $ do
+
+      let program = trim [r|
+using Foo = I32
+datatype Foo = Foo ()
+|]
+
+      it "does not parse" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` "parse error at <program>:1:1: type Foo redeclared"
+
 
   describe "constructor redeclaration" $ do
 

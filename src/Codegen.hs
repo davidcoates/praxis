@@ -9,25 +9,23 @@ module Codegen
   , Module
   ) where
 
-import           Check.State         (instanceEnv)
-import           Check.Type.Instance (isInstance)
 import           Codegen.Builder
 import           Codegen.Inbuilt
-import           Codegen.IR          hiding (Switch)
+import           Codegen.IR      hiding (Switch)
 import           Codegen.Layout
-import           Codegen.Runtime     (runtimeSource)
+import           Codegen.Runtime (runtimeSource)
 import           Common
-import           Praxis              hiding (abort, fresh)
-import           Term                hiding (Op)
+import           Praxis          hiding (abort, fresh)
+import           Term            hiding (Op)
 
-import           Control.Monad       (forM, forM_)
-import           Data.Char           (ord)
-import           Data.Map.Strict     (Map)
-import qualified Data.Map.Strict     as Map
-import           Data.Maybe          (mapMaybe)
-import           Prelude             hiding (null)
-import           System.Exit         (ExitCode (..))
-import           System.Process      (readProcessWithExitCode)
+import           Control.Monad   (forM, forM_)
+import           Data.Char       (ord)
+import           Data.Map.Strict (Map)
+import qualified Data.Map.Strict as Map
+import           Data.Maybe      (mapMaybe)
+import           Prelude         hiding (null)
+import           System.Exit     (ExitCode (..))
+import           System.Process  (readProcessWithExitCode)
 
 
 type Env = Map Name Operand
@@ -36,9 +34,8 @@ type Env = Map Name Operand
 run :: Typed Program -> Praxis Module
 run program = do
   context .= "codegen"
-  env <- use (checkState . instanceEnv)
   entry <- use mainName
-  m <- runBuilder (genProgram entry program) (set isCopy (isInstance env Copy) emptyState)
+  m <- runBuilder (genProgram entry program) emptyState
   display "module" (printModule m) `ifFlag` debug
   return m
 

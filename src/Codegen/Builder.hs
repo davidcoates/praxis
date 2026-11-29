@@ -17,7 +17,6 @@ module Codegen.Builder
   , conInfos
   , knownFns
   , globalVals
-  , isCopy
   , copyFns
   , dropFns
   , showFns
@@ -93,7 +92,6 @@ data State = State
   , _dataConMap :: Map Name ConInfo
   , _knownFns   :: Map Name Known
   , _globalVals :: Map Name (String, Typed Type)
-  , _isCopy     :: Typed Type -> Bool
   , _copyFns    :: Map (Typed Type) String
   , _dropFns    :: Map (Typed Type) String
   , _showFns    :: Map (Typed Type) String
@@ -122,7 +120,6 @@ emptyState = State
   , _dataConMap = Map.empty
   , _knownFns   = Map.empty
   , _globalVals = Map.empty
-  , _isCopy     = const False
   , _copyFns    = Map.empty
   , _dropFns    = Map.empty
   , _showFns    = Map.empty

@@ -423,13 +423,14 @@ main () = do
   put_str_ln ""
   let n = get_int ()
   put_int (n * 2 : I64)
+  put_int (get_int () : U64)
   let rest = get_str ()
   put_str &rest
   print &rest
   drop s
   drop t
   drop rest
-|] "21\nrest of input\n" "héllo\n\"h\\233llo\"\n\"tab\\there\"\n('\\n', ('\\233', 'z'))\nno newline\n42\nrest of input\n\"rest of input\\n\"\n"
+|] "21\n18446744073709551615\nrest of input\n" "héllo\n\"h\\233llo\"\n\"tab\\there\"\n('\\n', ('\\233', 'z'))\nno newline\n42\n18446744073709551615\nrest of input\n\"rest of input\\n\"\n"
 
 
   compiled clang "inexhaustive switch" [r|
@@ -451,6 +452,12 @@ main () = do
   put_int (len_array &a)
   drop a
 |] "" "error: array too large\nexit code 1\n"
+
+
+  compiled clang "integer out of range" [r|
+main : () -> ()
+main () = put_int (get_int () : U8)
+|] "300\n" "error: integer out of range\nexit code 1\n"
 
 
   compiled clang "missing main" [r|

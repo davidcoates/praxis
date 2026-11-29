@@ -50,8 +50,9 @@ body inbuilt argTy retTy a = case inbuilt of
   InbuiltAnd -> do { (x, y) <- unpair a; instr i1 (Arith "and" x y) }
 
   InbuiltGetInt -> do
-    let Just (w, _) = intInfo (conName retTy)
-    r <- runtimeCall "praxis_get_int" i64 []
+    let Just (w, signed) = intInfo (conName retTy)
+        (lo, hi) = if signed then (-(2 ^ (w - 1)), 2 ^ (w - 1) - 1) else (0, 2 ^ w - 1)
+    r <- runtimeCall "praxis_get_int" i64 [intConst i64 lo, intConst i64 hi]
     if w == 64 then return r else instr (I w) (Cast "trunc" r (I w))
 
   InbuiltPutInt -> do

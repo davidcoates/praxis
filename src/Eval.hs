@@ -17,7 +17,10 @@ import           Term
 
 import           Control.Monad     (replicateM)
 import           Control.Monad.Fix (mfix)
+import           Data.Char         (isAscii, isDigit, isSpace)
+import           Data.List         (dropWhileEnd)
 import           Data.Maybe        (mapMaybe)
+import           System.IO         (isEOF)
 
 
 type family Evaluation a where
@@ -178,7 +181,7 @@ evalInbuilt inbuilt tys = return $ case inbuilt of
   InbuiltSubtract -> liftIII (-)
   InbuiltMultiply -> liftIII (*)
   InbuiltNegate   -> liftI $ \(con, decon) -> Value.Fn (\x -> return (con (negate (decon x))))
-  InbuiltGetInt   -> liftI $ \(con, _)     -> Value.Fn (\Value.Unit -> liftIOUnsafe (con <$> readLn))
+  InbuiltGetInt   -> liftI $ \(con, decon) -> Value.Fn (\Value.Unit -> getInt con decon)
   InbuiltPutInt   -> liftI $ \(_, decon)   -> Value.Fn (\i -> liftIOUnsafe (print (decon i) >> pure Value.Unit))
   InbuiltEq       -> liftIIB (==)
   InbuiltNeq      -> liftIIB (/=)
@@ -208,6 +211,24 @@ evalInbuilt inbuilt tys = return $ case inbuilt of
     liftI f = f (con, decon)
     liftIII f = Value.Fn (\(Value.Pair x y) -> return (con (f (decon x) (decon y))))
     liftIIB f = Value.Fn (\(Value.Pair x y) -> return (Value.Bool (f (decon x) (decon y))))
+
+-- | Read a line holding a decimal integer, which must be within the bounds of the type.
+getInt :: (Integer -> Value) -> (Value -> Integer) -> Praxis Value
+getInt con decon = do
+  eof <- liftIOUnsafe isEOF
+  line <- if eof then throw failed else liftIOUnsafe getLine
+  n <- maybe (throw failed) return (parseInteger line)
+  let v = con n
+  if decon v == n then return v else throw ("integer out of range" :: String)
+  where
+    failed = "failed to read an integer" :: String
+    parseInteger s = case dropWhileEnd space (dropWhile space s) of
+      '-' : ds -> negate <$> digits ds
+      '+' : ds -> digits ds
+      ds       -> digits ds
+    digits ds = if not (null ds) && all isDigit ds then Just (read ds) else Nothing
+    -- The whitespace of C's isspace
+    space c = isAscii c && isSpace c
 
 evalSwitch :: Maybe Source -> [(Typed Exp, Typed Exp)] -> Praxis Value
 evalSwitch src [] = throwAt src ("inexhaustive switch" :: String)

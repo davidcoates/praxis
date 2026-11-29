@@ -11,6 +11,7 @@ import           Text.RawString.QQ
 
 runtimeSource :: String
 runtimeSource = [r|
+#include <ctype.h>
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -80,13 +81,29 @@ void* praxis_string_copy(void* s) {
   return dst;
 }
 
-/* Reads a line holding an integer (like the interpreter's readLn). */
-int64_t praxis_get_int(void) {
-  long long n;
-  if (scanf("%lld", &n) != 1) praxis_abort("failed to read an integer");
-  int c;
-  while ((c = getchar()) != EOF && c != '\n') {}
-  return n;
+/* Reads a line holding a decimal integer within [min, max]. The minimum is signed and the maximum unsigned, so that the
+ * bounds of every integer type are representable. */
+int64_t praxis_get_int(int64_t min, uint64_t max) {
+  char* line = NULL;
+  size_t capacity = 0;
+  if (getline(&line, &capacity, stdin) < 0) praxis_abort("failed to read an integer");
+  const char* p = line;
+  while (isspace((unsigned char)*p)) p++;
+  bool negative = *p == '-';
+  if (*p == '-' || *p == '+') p++;
+  bool ok = isdigit((unsigned char)*p);
+  bool overflow = false;
+  uint64_t n = 0;
+  while (isdigit((unsigned char)*p)) {
+    unsigned digit = *p++ - '0';
+    overflow = overflow || __builtin_mul_overflow(n, 10, &n) || __builtin_add_overflow(n, digit, &n);
+  }
+  while (isspace((unsigned char)*p)) p++;
+  ok = ok && *p == '\0';
+  free(line);
+  if (!ok) praxis_abort("failed to read an integer");
+  if (overflow || n > (negative ? 0 - (uint64_t)min : max)) praxis_abort("integer out of range");
+  return (int64_t)(negative ? 0 - n : n);
 }
 
 void praxis_put_int(int64_t n) {

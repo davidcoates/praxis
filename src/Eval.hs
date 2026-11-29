@@ -78,6 +78,8 @@ evalDecl (_ :< decl) = case decl of
 
   DeclSugar _ -> error "sugar survived desugaring"
 
+  DeclSyn _ _ -> error "synonym survived kind checking"
+
   DeclTerm decl -> evalDeclTerm decl
 
   DeclType _ -> return ()

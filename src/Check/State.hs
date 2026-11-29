@@ -13,6 +13,7 @@ module Check.State
   , StorageEnv(..)
   , KindState(..)
   , typeConEnv
+  , typeSynonyms
   , storageEnv
 
   , ConEnv(..)
@@ -78,16 +79,18 @@ data Storage = Inline | Indirect
 type StorageEnv = Map Name [Storage] -- ^ Storage environment, by parameter
 
 data KindState = KindState
-  { _typeConEnv :: TypeConEnv
-  , _storageEnv :: StorageEnv
+  { _typeConEnv   :: TypeConEnv
+  , _typeSynonyms :: Map Name (Kinded Type)
+  , _storageEnv   :: StorageEnv
   }
 
 makeLenses ''KindState
 
 emptyKindState :: KindState
 emptyKindState = KindState
-  { _typeConEnv = Map.empty
-  , _storageEnv = Map.empty
+  { _typeConEnv   = Map.empty
+  , _typeSynonyms = Map.empty
+  , _storageEnv   = Map.empty
   }
 
 type ConEnv = Map Name (Typed QType) -- ^ Constructor environment

@@ -92,13 +92,13 @@ data DataMode = DataUnboxed | DataBoxed
 data Decl (s :: Stage)
   = DeclRec [Annotated s DeclRec]
   | DeclSugar (DeclSugar s)
+  | DeclSyn Name (Annotated s Type)
   | DeclTerm (Annotated s DeclTerm)
   | DeclType (Annotated s DeclType)
   deriving (Eq, Ord)
 
 data DeclSugar (s :: Stage)
   = DeclOp (Annotated s Op) Name (Annotated s OpRules)
-  | DeclSyn Name (Annotated s Type)
   deriving (Eq, Ord)
 
 data DeclRec (s :: Stage)

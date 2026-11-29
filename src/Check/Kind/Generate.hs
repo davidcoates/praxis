@@ -35,7 +35,7 @@ generate term = ($ term) $ case typeof (view value term) of
   DeclTypeT       -> generateDeclType
   ExpT            -> auto
   PatT            -> auto
-  ProgramT        -> auto
+  ProgramT        -> generateProgram
   QTypeT          -> generateQType
   TypeT           -> generateType
   TypeConstraintT -> auto
@@ -110,9 +110,14 @@ generateType (a@(src, _) :< ty) = (\(kind :< ty) -> ((src, kind) :< ty)) <$> cas
       require $ (src, KindReasonTypeApplyOp ((src, unsourced KindType) :< TypeApplyOp ty1 ty2)) :< Requirement (unsourced (KindIsEq (view annotation ty2) (unsourced KindType)))
       return (unsourced KindType :< TypeApplyOp ty1 ty2)
 
+    -- TODO allow more generic type synonyms
     TypeCon con -> do
-      kind <- lookupCon src con
-      return (kind :< TypeCon con)
+      syn <- lift $ (checkState . kindState . typeSynonyms) `uses` Map.lookup con
+      case syn of
+        Just ty -> return (view annotation ty :< view value ty)
+        Nothing -> do
+          kind <- lookupCon src con
+          return (kind :< TypeCon con)
 
     TypeFn ty1 ty2 -> do
       ty1 <- generateType ty1
@@ -193,8 +198,23 @@ generateDataCon (a@(src, _) :< DataCon name arg) = do
   return (a :< DataCon name arg)
 
 
+-- | Synonyms are expanded where they are used, so their declarations are dropped.
+generateProgram :: Bare Program -> KindM (Kinded Program)
+generateProgram (a :< Program decls) = do
+  decls <- traverse generate decls
+  return (a :< Program [ decl | decl <- decls, not (isSyn decl) ])
+  where
+    isSyn (_ :< DeclSyn _ _) = True
+    isSyn _                  = False
+
 generateDecl :: Bare Decl -> KindM (Kinded Decl)
-generateDecl (a :< decl) = (a :<) <$> case decl of
+generateDecl (a@(src, _) :< decl) = (a :<) <$> case decl of
+
+  DeclSyn name ty -> do
+    ty <- generateType ty
+    introCon src name (view annotation ty)
+    lift $ checkState . kindState . typeSynonyms %= Map.insert name ty
+    return (DeclSyn name ty)
 
   DeclRec decls -> do
     actions <- traverse preDeclare decls

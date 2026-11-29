@@ -2,7 +2,6 @@ module Parse.Desugar
   ( run
   ) where
 
-import           Check.State     (kindState, typeConEnv)
 import           Common
 import           Introspect
 import qualified Parse.Mixfix    as Mixfix
@@ -11,7 +10,6 @@ import           Praxis
 import           Stage
 import           Term
 
-import           Control.Monad   (foldM_)
 import           Data.Array      (array, assocs, (!), (//))
 import           Data.Either     (partitionEithers)
 import           Data.Graph      (Graph, vertices)
@@ -36,7 +34,7 @@ desugar term = ($ term) $ case typeof (view value term) of
   ExpT            -> desugarExp
   PatT            -> desugarPat
   ProgramT        -> desugarProgram
-  TypeT           -> desugarType
+  TypeT           -> auto
   KindT           -> auto
   QTypeT          -> auto
   TypePatT        -> auto
@@ -49,28 +47,8 @@ desugar term = ($ term) $ case typeof (view value term) of
 
 desugarProgram :: Bare Program -> Praxis (Bare Program)
 desugarProgram (a :< Program decls) = do
-  checkSynonyms decls
   decls <- (catMaybes <$> traverse desugarDecl decls) >>= coalesceDecls
   return (a :< Program decls)
-
--- | Synonyms and data types share one namespace, whatever the order of their declarations.
-checkSynonyms :: [Bare Decl] -> Praxis ()
-checkSynonyms decls = do
-  inbuilt <- (checkState . kindState . typeConEnv) `uses` Map.keysSet
-  synonyms <- (parseState . typeSynonyms) `uses` Map.keysSet
-  foldM_ check (inbuilt <> synonyms <> Set.fromList (concatMap dataNames decls)) decls
-  where
-    dataNames :: Bare Decl -> [Name]
-    dataNames (_ :< decl) = case decl of
-      DeclType (_ :< DeclTypeDataSugar _ name _ _) -> [name]
-      DeclRec decls -> [ name | (_ :< DeclRecType (_ :< DeclTypeDataSugar _ name _ _)) <- decls ]
-      _ -> []
-    check :: Set Name -> Bare Decl -> Praxis (Set Name)
-    check taken ((src, _) :< decl) = case decl of
-      DeclSugar (DeclSyn name _) -> do
-        when (name `Set.member` taken) $ throwAt src $ "type " <> pretty name <> " redeclared"
-        return (Set.insert name taken)
-      _ -> return taken
 
 collectFreeVars :: Bare Exp -> Set Name
 collectFreeVars x = collectFreeVars' x where
@@ -92,7 +70,7 @@ desugarExpRef (a :< exp) = case exp of
 
   Sig exp ty -> do
     (exp, readVars) <- desugarExpRef exp
-    ty <- desugarType ty
+    ty <- desugar ty
     return (a :< Sig exp ty, readVars)
 
   Pair exp1 exp2 -> do
@@ -224,10 +202,9 @@ desugarDecl (a@(src, _) :< decl) = case decl of
 
       return Nothing
 
-    DeclSyn name ty -> do
-      ty <- desugar ty
-      parseState . typeSynonyms %= Map.insert name ty
-      return Nothing
+  DeclSyn name ty -> do
+    ty <- desugar ty
+    return $ Just (a :< DeclSyn name ty)
 
   DeclTerm decl -> do
     decl <- desugarDeclTerm False decl
@@ -329,19 +306,6 @@ desugarPat (a :< pat) = case pat of
   PatData n Nothing | n == mkName "False" -> pure (a :< PatLit (Bool False))
 
   _                                       -> (a :<) <$> recurseTerm desugar pat
-
-
-desugarType :: Bare Type -> Praxis (Bare Type)
-desugarType (a :< ty) = case ty of
-
-  -- TODO allow more generic type synonyms
-  TypeCon name -> do
-    syn <- (parseState . typeSynonyms) `uses` Map.lookup name
-    return $ case syn of
-      Just ty -> ty
-      Nothing -> a :< TypeCon name
-
-  _           -> (a :<) <$> recurseTerm desugar ty
 
 
 -- (Operator precedence) graph helpers

@@ -3,7 +3,6 @@
 module Parse.State
   ( State(..)
   , opState
-  , typeSynonyms
   , emptyState
 
   , Fixity(..)
@@ -52,14 +51,12 @@ emptyOpState = OpState
   }
 
 data State = State
-  { _opState      :: OpState
-  , _typeSynonyms :: Map Name (Bare Type)
+  { _opState :: OpState
   }
 
 makeLenses ''State
 
 emptyState :: State
 emptyState = State
-  { _opState      = emptyOpState
-  , _typeSynonyms = Map.empty
+  { _opState = emptyOpState
   }

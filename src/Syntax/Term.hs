@@ -325,7 +325,7 @@ prec = _Prec <$> ordering <*> annotated op where
     _EQ <$> contextual "equal"
 
 declSyn :: (SyntaxT f s) => f (Decl s)
-declSyn = _DeclSugar <$> _DeclSyn <$> keyword KeywordUsing *> (conId <|> expected "type name") <*> keyword KeywordEquals *> annotated ty
+declSyn = _DeclSyn <$> keyword KeywordUsing *> (conId <|> expected "type name") <*> keyword KeywordEquals *> annotated ty
 
 declType :: (SyntaxT f s) => f (DeclType s)
 declType = declTypeDataSugar <|> printOnly declTypeData where

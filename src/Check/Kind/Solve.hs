@@ -72,6 +72,7 @@ kindUnis = extract (embedMonoid f) where
 solved :: Resolver KindedS -> KindM (Reduction KindM KindedS)
 solved resolve = do
   lift $ checkState . kindState . typeConEnv %= fmap (sub resolve)
+  lift $ checkState . kindState . typeSynonyms %= fmap (sub resolve)
   typeVarEnvLocal %= fmap (over second (sub resolve))
   return (solution (resolve, pure))
 

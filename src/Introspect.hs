@@ -174,7 +174,7 @@ instance IsTerm Decl where
     DeclRec ds  -> DeclRec <$> traverse f ds
     DeclSugar x -> DeclSugar <$> case x of
       DeclOp o d rs -> DeclOp <$> f o <*> pure d <*> f rs
-      DeclSyn n t   -> DeclSyn n <$> f t
+    DeclSyn n t -> DeclSyn n <$> f t
     DeclTerm d  -> DeclTerm <$> f d
     DeclType d  -> DeclType <$> f d
 

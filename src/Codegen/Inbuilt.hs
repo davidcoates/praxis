@@ -66,7 +66,7 @@ body inbuilt argTy retTy a = case inbuilt of
   InbuiltPutStrLn -> runtimeCall_ "praxis_put_str_ln" [a] >> return unitConst
 
   InbuiltPrint -> do
-    showValue argTy a
+    showValue False argTy a
     nl <- cString "\n"
     runtimeCall_ "praxis_show_lit" [nl]
     return unitConst

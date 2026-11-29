@@ -166,6 +166,8 @@ datatype Box a = Box a
 
 datatype Shape = Circle I32 | Rect (I32, I32)
 
+datatype M = Z | S I32
+
 next : Color -> Color
 next = cases
   Red   -> Green
@@ -198,7 +200,8 @@ main () = do
   put_int n
   put_int (unbox (Box 7))
   print (Box 'c', Box True)
-|] "" "(Green, Red)\n3\n9\n24\n(Some Green, Rect (1, 2))\n6\n7\n(Box 'c', Box True)\n"
+  print (Some (Some 3), (Some Z, (Some (S 1), Some -1)))
+|] "" "(Green, Red)\n3\n9\n24\n(Some Green, Rect (1, 2))\n6\n7\n(Box 'c', Box True)\n(Some (Some 3), (Some Z, (Some (S 1), Some -1)))\n"
 
 
   program clang "closures" [r|

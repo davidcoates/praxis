@@ -42,6 +42,7 @@ import           Control.Monad       (forM, forM_)
 import           Data.Bits           (shiftR, (.&.), (.|.))
 import           Data.Char           (chr, ord)
 import qualified Data.Map.Strict     as Map
+import           Data.Maybe          (isJust)
 import           Prelude             hiding (null)
 
 
@@ -338,12 +339,13 @@ loadField layout p i = do
 
 -- * Show
 
--- | Print a value in the same format as the interpreter's 'show'.
-showValue :: Typed Type -> Operand -> Builder ()
-showValue ty v = do
+-- | Print a value in the same format as the interpreter's 'show'. @nested@ says whether the value is the payload of a
+-- constructor, where a constructor with an argument is parenthesized.
+showValue :: Bool -> Typed Type -> Operand -> Builder ()
+showValue nested ty v = do
   t <- canonType ty
   shape t >>= \case
-    Reference -> let (_ :< TypeApplyOp _ t') = t in showValue t' v
+    Reference -> let (_ :< TypeApplyOp _ t') = t in showValue nested t' v
     Scalar -> case view value t of
       TypeUnit -> lit "()"
       TypeCon n
@@ -358,13 +360,13 @@ showValue ty v = do
     PairOf a b -> do
       let Op (Struct [ta, tb]) _ = v
       lit "("
-      extract ta v 0 >>= showValue a
+      extract ta v 0 >>= showValue False a
       lit ", "
-      extract tb v 1 >>= showValue b
+      extract tb v 1 >>= showValue False b
       lit ")"
     Data _ d -> do
       fn <- showDataFunction d t
-      instr_ (Call Void (global fn) [v])
+      instr_ (Call Void (global fn) [v, boolConst nested])
     ArrayOf a -> do
       fn <- showArrayFunction a t
       instr_ (Call Void (global fn) [v])
@@ -379,7 +381,7 @@ showDataFunction d t = cached showFns t ("show " ++ typeName t) $ \name -> do
   argTy <- case dataMode d of
     DataBoxed   -> return Ptr
     DataUnboxed -> return lt
-  defineFunction name Void [argTy] $ \[v] -> do
+  defineFunction name Void [argTy, i1] $ \[v, nested] -> do
     tag <- case dataMode d of
       DataBoxed   -> loadField lt v 0
       DataUnboxed -> extract i32 v 0
@@ -388,13 +390,20 @@ showDataFunction d t = cached showFns t ("show " ++ typeName t) $ \name -> do
     terminate (Switch tag end [ (intConst i32 (toInteger i), label) | (i, _, label) <- cases ])
     forM_ cases $ \(i, (con, payload), label) -> do
       newBlock label
+      let parenthesized s = when (isJust payload) $ do
+            paren <- cString s
+            empty <- cString ""
+            p <- instr Ptr (Select nested paren empty)
+            runtimeCall_ "praxis_show_lit" [p]
+      parenthesized "("
       cString (nameString con) >>= \p -> runtimeCall_ "praxis_show_lit" [p]
       forM_ payload $ \payload -> do
         cString " " >>= \p -> runtimeCall_ "praxis_show_lit" [p]
         p <- case dataMode d of
           DataBoxed   -> loadField lt v (i + 1)
           DataUnboxed -> extract (fields !! (i + 1)) v (i + 1)
-        showValue payload p
+        showValue True payload p
+      parenthesized ")"
       terminate (Br end)
     newBlock end
     terminate RetVoid
@@ -413,7 +422,7 @@ showArrayFunction elemTy t = cached showFns t ("show " ++ typeName t) $ \name ->
       runtimeCall_ "praxis_show_lit" [p]
       ep <- instr Ptr (GEP (Struct [i64, Arr 0 et]) arr [intConst i32 0, intConst i32 1, i])
       e <- instr et (Load et ep)
-      showValue elemTy e
+      showValue False elemTy e
     cString "]" >>= \p -> runtimeCall_ "praxis_show_lit" [p]
     terminate RetVoid
 

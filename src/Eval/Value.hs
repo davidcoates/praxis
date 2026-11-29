@@ -84,7 +84,7 @@ instance Show Value where
     Array a       -> let vs = unsafePerformIO (ArrayIO.getElems a) in "[" ++ intercalate ", " (map show vs) ++ "]" -- eek!
     Bool b        -> show b
     Char c        -> show c
-    Data n v      -> show n ++ maybe "" (\v -> " " ++ show v) v
+    Data n v      -> show n ++ maybe "" ((" " ++) . showPayload) v
     Fn f          -> "«function»"
     Pair a b      -> "(" ++ show a ++ ", " ++ show b ++ ")"
     String s      -> show s
@@ -99,3 +99,7 @@ instance Show Value where
     U64 i         -> show i
     USize i       -> show i
     Unit          -> "()"
+    where
+      showPayload v = case v of
+        Data _ (Just _) -> "(" ++ show v ++ ")"
+        _               -> show v

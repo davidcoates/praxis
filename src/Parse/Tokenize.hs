@@ -82,7 +82,7 @@ charEscapeSeqs = [
 stringEscapeSeqs = ('&', "") : map (\(a, b) -> (a, b:[])) charEscapeSeqs
 
 escape :: [(Char, a)] -> Tokenizer a
-escape seqs = char '\\' *> (seq <|> expected "invalid escape sequence") where
+escape seqs = char '\\' *> (seq <|> expected "escape sequence") where
     seq = (\c -> fromJust (c `lookup` seqs)) <$> match (`elem` map fst seqs)
 
 charLiteral :: Tokenizer Token

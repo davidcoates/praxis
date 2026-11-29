@@ -516,14 +516,15 @@ generatePat :: Kinded Pat -> TypeM (Typed Pat)
 generatePat pat = do
   let names = map fst (patVars pat)
   unless (isDistinct names) $ lift $ throwAt (view source pat) ("variables are not distinct" :: String)
-  (_, pat, _) <- generatePat' id pat
+  (_, pat, _) <- generatePat' True id pat
   return pat
 
-generatePat' :: (Typed Type -> Typed Type) -> Kinded Pat -> TypeM (Typed Type, Typed Pat, Bool)
-generatePat' wrap ((src, _) :< pat) = (\(ty, pat, aliased) -> (ty, (src, wrap ty) :< pat, aliased)) <$> case pat of
+-- | The flag says whether a hole discards its value. Under an as-pattern it does not, since the alias owns the value.
+generatePat' :: Bool -> (Typed Type -> Typed Type) -> Kinded Pat -> TypeM (Typed Type, Typed Pat, Bool)
+generatePat' discards wrap ((src, _) :< pat) = (\(ty, pat, aliased) -> (ty, (src, wrap ty) :< pat, aliased)) <$> case pat of
 
   PatAt name pat -> do
-    (ty, pat, aliased) <- generatePat' wrap pat
+    (ty, pat, aliased) <- generatePat' False wrap pat
     rename <- introVar src name (mono ty)
     when aliased $ require $ (src, TypeReasonMultiAlias name) :< Requirement (copy ty)
     return (ty, PatAt rename pat, True)
@@ -534,12 +535,16 @@ generatePat' wrap ((src, _) :< pat) = (\(ty, pat, aliased) -> (ty, (src, wrap ty
     layer <- freshLayer
     case (conTy, pat) of
       (_ :< TypeFn argTy retTy, Just pat) -> do
-        (patArgTy, pat, aliased) <- generatePat' (wrap . layer) pat
+        (patArgTy, pat, aliased) <- generatePat' discards (wrap . layer) pat
         require $ (src, TypeReasonConstructor name) :< Requirement (unsourced (TypeIsEq patArgTy argTy))
         return (layer retTy, PatData name (Just pat), aliased)
       (_ :< TypeFn _ _, Nothing) -> lift $ throwAt src $ "missing argument in constructor pattern " <> pretty name
       (_, Just _) -> lift $ throwAt src $ "unexpected argument in constructor pattern " <> pretty name
       (_, Nothing) -> return (layer conTy, PatData name Nothing, False)
+
+  PatHole | not discards -> do
+    ty <- lift $ freshTypeUni Plain
+    return (ty, PatHole, False)
 
   PatHole -> do
     -- treat this as a variable, so that it is dropped like any other unused variable
@@ -558,8 +563,8 @@ generatePat' wrap ((src, _) :< pat) = (\(ty, pat, aliased) -> (ty, (src, wrap ty
 
   PatPair pat1 pat2 -> do
     layer <- freshLayer
-    (ty1, pat1, aliased1) <- generatePat' (wrap . layer) pat1
-    (ty2, pat2, aliased2) <- generatePat' (wrap . layer) pat2
+    (ty1, pat1, aliased1) <- generatePat' discards (wrap . layer) pat1
+    (ty2, pat2, aliased2) <- generatePat' discards (wrap . layer) pat2
     let ty = layer (unsourced (TypePair ty1 ty2))
     return (ty, PatPair pat1 pat2, aliased1 || aliased2)
 

@@ -312,6 +312,11 @@ unwrap (o, d) = case o of
   Some x  -> x
   None () -> d
 
+keep : List I32 -> List I32
+keep = cases
+  l@(Nil ())      -> l
+  l@(Cons (_, _)) -> l
+
 main : () -> ()
 main () = do
   let xs = Cons (1, Cons (2, Cons (3, Nil ())))
@@ -333,7 +338,12 @@ main () = do
   put_int (read zs in sum zs + length zs)
   drop zs
   drop ws
-|] "" "6\n6\nCons ((1, 1), Cons ((2, 2), Cons ((3, 3), Nil ())))\n12\n3\n4\n9\nCons (11, Nil ())\nCons (('a', 'a'), Nil ())\n12\n"
+  let k = keep (Cons (5, Nil ()))
+  let e = keep (Nil ())
+  put_int (sum &k + length &e)
+  drop k
+  drop e
+|] "" "6\n6\nCons ((1, 1), Cons ((2, 2), Cons ((3, 3), Nil ())))\n12\n3\n4\n9\nCons (11, Nil ())\nCons (('a', 'a'), Nil ())\n12\n5\n"
 
 
   program clang "globals" [r|

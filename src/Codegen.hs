@@ -368,10 +368,11 @@ matchPat v ((_, ty) :< pat) borrowed failL = case pat of
   PatUnit -> return (Map.empty, [])
 
   PatAt x inner -> do
-    (binds, frees) <- matchPat v inner borrowed failL
-    -- The whole value is bound as well as its parts, so it is copied if the parts are moved out.
+    (binds, _) <- matchPat v inner borrowed failL
+    -- The whole value is bound as well as its parts, so it is copied if the parts are moved out. The alias owns the
+    -- value, so no cell under it is freed.
     v' <- if (borrowed && not (isRefType ty)) || not (Map.null binds) then copyValue ty v else return v
-    return (Map.insert x v' binds, frees)
+    return (Map.insert x v' binds, [])
 
   PatLit lit -> do
     c <- case lit of

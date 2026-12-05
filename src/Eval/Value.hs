@@ -101,6 +101,12 @@ instance Show Value where
     USize i       -> show i
     Unit          -> "()"
     where
-      showPayload v = case v of
-        Data _ (Just _) -> "(" ++ show v ++ ")"
-        _               -> show v
+      showPayload v = if parenthesized v then "(" ++ show v ++ ")" else show v
+      parenthesized = \case
+        Data _ (Just _) -> True
+        I8 i            -> i < 0
+        I16 i           -> i < 0
+        I32 i           -> i < 0
+        I64 i           -> i < 0
+        ISize i         -> i < 0
+        _               -> False

@@ -91,7 +91,6 @@ sign : I32 -> I32 = \ [I32] n -> [I32] switch
       runEvaluate program "sign 0"    `shouldReturn` "0"
       runEvaluate program "sign 10"   `shouldReturn` "1"
       runEvaluate program "sign (-5)" `shouldReturn` "-1"
-      runEvaluate program "sign -5"   `shouldReturn` "-1"
       runEvaluate program "sign - 5"  `shouldReturn` trim [r|
 type check error: unable to satisfy: I32 -> I32 : Integral
   | primary cause: specialization of subtract at <expression>:1:6

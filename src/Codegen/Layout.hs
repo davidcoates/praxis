@@ -340,7 +340,7 @@ loadField layout p i = do
 -- * Show
 
 -- | Print a value in the same format as the interpreter's 'show'. @nested@ says whether the value is the payload of a
--- constructor, where a constructor with an argument is parenthesized.
+-- constructor, where a constructor with an argument and a negative integer are parenthesized.
 showValue :: Bool -> Typed Type -> Operand -> Builder ()
 showValue nested ty v = do
   t <- canonType ty
@@ -351,7 +351,7 @@ showValue nested ty v = do
       TypeCon n
         | Just (w, signed) <- intInfo n -> do
             x <- if w == 64 then return v else instr i64 (Cast (if signed then "sext" else "zext") v i64)
-            runtimeCall_ (if signed then "praxis_show_int" else "praxis_show_uint") [x]
+            if signed then runtimeCall_ "praxis_show_int" [x, boolConst nested] else runtimeCall_ "praxis_show_uint" [x]
         | nameString n == "Bool" -> runtimeCall_ "praxis_show_bool" [v]
         | nameString n == "Char" -> runtimeCall_ "praxis_show_char" [v]
         | nameString n == "Unit" -> lit "()"

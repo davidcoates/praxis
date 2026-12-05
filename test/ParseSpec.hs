@@ -24,9 +24,9 @@ spec = do
           , ("f x 1 + g y * z", "((f x) 1) + ((g y) * z)")
           , ("f x + f y + f z", "((f x) + (f y)) + (f z)")
           , ("(x, y, z)", "(x, (y, z))")
-          , ("- 1 - - -1", "(- 1) - (- (-1))")
+          , ("- 1 - - -x", "(-1) - (- (- x))")
           , ("n-1", "n - 1")
-          , ("n -1", "n (-1)")
+          , ("n -1", "n - 1")
           , ("if a then if b then c else d else e", "if a then (if b then c else d) else e")
           ]
 

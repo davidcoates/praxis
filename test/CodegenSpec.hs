@@ -137,7 +137,7 @@ main () = do
   put_int (0 - 1 : I8)
   put_int (9223372036854775807 : I64)
   put_int (18446744073709551615 : U64)
-  print ((3 : U8) < 2, (-1 : I8) < 1, (200 : U8) > 100)
+  print ((3 : U8) < 2, (-128 : I8) < 1, (200 : U8) > 100)
   print (!True, True && False, False || True)
   print (if 1 != 2 && 2 < 3 then 'y' else 'n')
 |] "" "-1\n0\n1\n0\n65535\n-1\n9223372036854775807\n18446744073709551615\n(False, (True, True))\n(False, (False, True))\n'y'\n"
@@ -200,8 +200,8 @@ main () = do
   put_int n
   put_int (unbox (Box 7))
   print (Box 'c', Box True)
-  print (Some (Some 3), (Some Z, (Some (S 1), Some -1)))
-|] "" "(Green, Red)\n3\n9\n24\n(Some Green, Rect (1, 2))\n6\n7\n(Box 'c', Box True)\n(Some (Some 3), (Some Z, (Some (S 1), Some -1)))\n"
+  print (Some (Some 3), (Some Z, (Some (S 1), Some (-1))))
+|] "" "(Green, Red)\n3\n9\n24\n(Some Green, Rect (1, 2))\n6\n7\n(Box 'c', Box True)\n(Some (Some 3), (Some Z, (Some (S 1), Some (-1))))\n"
 
 
   program clang "closures" [r|

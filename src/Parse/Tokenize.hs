@@ -24,9 +24,6 @@ run topLevel name text = do
   return tokens'
 
 -- Helper functions
-consume :: Tokenizer Char
-consume = match (const True)
-
 char :: Char -> Tokenizer Char
 char c = match (== c)
 
@@ -36,8 +33,8 @@ isAlphaNum c = isLower c || isUpper c || isDigit c
 isLetter c = c `elem` ("_\'" :: [Char]) || isAlphaNum c
 isNewline = (`elem` ("\r\n\f" :: [Char]))
 
-token :: Maybe Token -> Tokenizer (Maybe Token)
-token prev = (whitespace *> pure Nothing) <|> (Just <$> (special <|> literal prev <|> upper <|> lower <|> symbol)) <|> expected "token"
+token :: Tokenizer (Maybe Token)
+token = (whitespace *> pure Nothing) <|> (Just <$> (special <|> literal <|> upper <|> lower <|> symbol)) <|> expected "token"
 
 whitespace :: Tokenizer ()
 whitespace = newline <|> space <|> comment where
@@ -48,24 +45,11 @@ whitespace = newline <|> space <|> comment where
 special :: Tokenizer Token
 special = Special <$> match (`elem` ("{}(),`_" :: [Char]))
 
-literal :: Maybe Token -> Tokenizer Token
-literal prev = intLiteral prev <|> charLiteral <|> stringLiteral
+literal :: Tokenizer Token
+literal = intLiteral <|> charLiteral <|> stringLiteral
 
-intLiteral :: Maybe Token -> Tokenizer Token
-intLiteral prev = lookahead (match isDigit <|> sign *> match isDigit) *> (Lit . Integer <$> decimal) where
-  sign = match (\c -> signed && c `elem` ("-+" :: [Char]))
-  -- A sign directly after an operand is not part of the literal
-  signed = case prev of
-    Just (Ident _ _)   -> False
-    Just (Lit _)       -> False
-    Just (Special ')') -> False
-    _                  -> True
-  decimal :: Tokenizer Integer
-  decimal = build <$> consume <*> many (match isDigit)
-  build :: Char -> [Char] -> Integer
-  build '+' ns = read ns
-  build '-' ns = negate (read ns)
-  build n   ns = read (n:ns)
+intLiteral :: Tokenizer Token
+intLiteral = Lit . Integer . read <$> some (match isDigit)
 
 -- | An escape sequence. @wrap@ turns the character a sequence stands for into the result, and @own@ are the sequences
 -- only this kind of literal has.

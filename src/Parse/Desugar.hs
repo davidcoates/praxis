@@ -96,7 +96,10 @@ desugarExp (a@(src, _) :< exp) = case exp of
     when (not (null mixedVars)) $ throwAt src $ "variable(s) " <> separate ", " (map pretty (Set.elems mixedVars)) <> " used in a read context"
     let unrollReads []     = (a :< Apply f x)
         unrollReads (v:vs) = (a :< Read v (unrollReads vs))
-    return (unrollReads (Set.elems readVars))
+    return $ case (f, x) of
+      -- A negated literal is a literal, so that the most negative value of each type can be written
+      (_ :< Var n, _ :< Lit (Integer i)) | n == mkName "negate" -> (view source f <> view source x, ()) :< Lit (Integer (negate i))
+      _                                                         -> unrollReads (Set.elems readVars)
 
   Sugar sugar -> case sugar of
 

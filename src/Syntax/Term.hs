@@ -357,6 +357,11 @@ declTerm = _DeclTermSugar <$> prefix varId (_DeclTermSig, declTermSig) (_DeclTer
   declTermDef = annotated pat `until` keyword KeywordEquals <*> annotated exp
   declTermVar = _DeclTermVar <$> varId <*> (_Just <$> keyword KeywordColon *> annotated qTy) <*> keyword KeywordEquals *> annotated exp
 
+-- | A negative integer literal, written as @-@ before the literal. Only for parsing, since a negative literal prints as
+-- a single token.
+_Negative :: Prism Lit Integer
+_Negative = Prism (Integer . negate) (const Nothing)
+
 bind :: (SyntaxT f s) => f (Bind s)
 bind = _Bind <$> annotated pat <*> keyword KeywordEquals *> annotated exp <|> expected "binding"
 
@@ -364,7 +369,7 @@ pat :: (SyntaxT f s) => f (Pat s)
 pat = _PatData <$> conId <*> optional (annotated pat0) <|> pat0 <|> expected "pattern" where
   pat0 =
     _PatHole <$> special '_' <|>
-    _PatLit <$> litNoString <|> -- TODO allow string literals
+    _PatLit <$> (litNoString <|> _Negative <$> token (Ident Plain "-") *> integer) <|> -- TODO allow string literals
     prefix' varId (_PatAt, keyword KeywordAt *> annotated pat) _PatVar <|>
     tuple _PatUnit _PatPair pat <|>
     expected "pattern(0)"
@@ -432,6 +437,8 @@ tok = printOnly (_TokOp <$> symbol <|> _TokExp <$> annotated exp) <|> expected "
 exp :: (SyntaxT f s) => f (Exp s)
 exp = exp6 `join` (_Sig, keyword KeywordColon *> annotated ty) <|> expected "expression" where
   exp6 = optWhere <$> annotated exp5 <*> blockLike (keyword KeywordWhere) (annotated declTerm) <|> printOnly exp5 <|> expected "expression(6)"
+  -- A negative literal reads back as a negation, so it is printed in parentheses where a negation can not appear.
+  nonNegativeLit = Prism Term.Lit (\case { Term.Lit (Integer n) | n < 0 -> Nothing; Term.Lit l -> Just l; _ -> Nothing })
   optWhere = Prism (\(e, ps) -> case ps of { [] -> view value e; _ -> Where e ps }) (\case { Where e ps -> Just (e, ps); _ -> Nothing })
   exp5 = rightWithSep' _Defer grouped exp4 (keyword KeywordDefer) <|> expected "expression(5)"
   exp4 = rightWithSep' _Seq grouped exp3 (keyword KeywordSeq) <|> expected "expression(4)"
@@ -450,7 +457,7 @@ exp = exp6 `join` (_Sig, keyword KeywordColon *> annotated ty) <|> expected "exp
     _Let <$> keyword KeywordLet *> annotated bind <*> keyword KeywordIn *> annotated exp <|>
     _Switch <$> keyword KeywordSwitch *> block switch <|>
     exp2 <|> expected "expression(3)"
-  exp2 = mixfix <$> some (annotated (_TokOp <$> symbol <|> _TokExp <$> annotated exp1)) <|> printOnly exp1 <|> expected "expression(2)"
+  exp2 = mixfix <$> some (annotated (_TokOp <$> symbol <|> _TokExp <$> annotated exp1)) <|> printOnly (_Lit <$> lit) <|> printOnly exp1 <|> expected "expression(2)"
   mixfix = Prism (\ts -> case ts of { [_ :< TokExp e] -> view value e; _ -> Sugar (Mixfix ts) }) (\case { Sugar (Mixfix ts) -> Just ts; _ -> Nothing })
   exp1 = left _Apply exp0 <|> expected "expression(1)"
   exp0 =
@@ -458,7 +465,7 @@ exp = exp6 `join` (_Sig, keyword KeywordColon *> annotated ty) <|> expected "exp
     _Var <$> varId <|>
     _Con <$> conId <|>
     _Inbuilt <$> inbuilt <*> empty <|>
-    _Lit <$> lit <|>
+    nonNegativeLit <$> lit <|>
     printOnly (_SpecializeVar <$> varId <*> empty) <|>
     printOnly (_SpecializeCon <$> conId <*> empty) <|>
     tuple _Unit _Pair exp <|> -- Note: Grouping parentheses are handled here

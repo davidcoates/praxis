@@ -153,8 +153,8 @@ void praxis_show_lit(const char* s) {
   fputs(s, stdout);
 }
 
-void praxis_show_int(int64_t n) {
-  printf("%" PRId64, n);
+void praxis_show_int(int64_t n, bool nested) {
+  printf(nested && n < 0 ? "(%" PRId64 ")" : "%" PRId64, n);
 }
 
 void praxis_show_uint(uint64_t n) {

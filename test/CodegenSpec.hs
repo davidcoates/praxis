@@ -265,9 +265,7 @@ main () = do
 
 
   program clang "boxed lists" [r|
-rec
-  datatype List a = Nil () | Cons (a, List a)
-  datatype Tree = Leaf I32 | Node (Tree, Tree)
+rec datatype List a = Nil () | Cons (a, List a)
 
 datatype Option a = None () | Some a
 
@@ -317,16 +315,6 @@ unwrap (o, d) = case o of
   Some x  -> x
   None () -> d
 
-head : forall ?v a | ?v List a : Drop. ?v List a -> Option (?v a)
-head = cases
-  Cons (x, _) -> Some x
-  Nil ()      -> None ()
-
-keep : List I32 -> List I32
-keep = cases
-  l@(Nil ())      -> l
-  l@(Cons (_, _)) -> l
-
 main : () -> ()
 main () = do
   let xs = Cons (1, Cons (2, Cons (3, Nil ())))
@@ -348,20 +336,59 @@ main () = do
   put_int (read zs in sum zs + length zs)
   drop zs
   drop ws
+|] "" "6\n6\nCons ((1, 1), Cons ((2, 2), Cons ((3, 3), Nil ())))\n12\n3\n4\n9\nCons (11, Nil ())\nCons (('a', 'a'), Nil ())\n12\n"
+
+
+  program clang "as-patterns on boxed data" [r|
+rec datatype List a = Nil () | Cons (a, List a)
+
+keep : List I32 -> List I32
+keep = cases
+  l@(Nil ())      -> l
+  l@(Cons (_, _)) -> l
+
+main : () -> ()
+main () = do
   let k = keep (Cons (5, Nil ()))
-  let e = keep (Nil ())
-  put_int (sum &k + length &e)
+  print &k
   drop k
+  let e = keep (Nil ())
+  print &e
   drop e
+|] "" "Cons (5, Nil ())\nNil ()\n"
+
+
+  program clang "rec with polymorphic and monomorphic data types" [r|
+rec
+  datatype List a = Nil () | Cons (a, List a)
+  datatype Tree = Leaf I32 | Node (Tree, Tree)
+
+main : () -> ()
+main () = do
   let t = Node (Leaf 1, Leaf 2)
   print &t
   drop t
+|] "" "Node (Leaf 1, Leaf 2)\n"
+
+
+  program clang "references in data type arguments" [r|
+rec datatype List a = Nil () | Cons (a, List a)
+
+datatype Option a = None () | Some a
+
+head : forall ?v a | ?v List a : Drop. ?v List a -> Option (?v a)
+head = cases
+  Cons (x, _) -> Some x
+  Nil ()      -> None ()
+
+main : () -> ()
+main () = do
   let ss = Cons ("s" : String, Nil ())
   read ss in case head ss of
     Some s  -> put_str_ln s
     None () -> ()
   drop ss
-|] "" "6\n6\nCons ((1, 1), Cons ((2, 2), Cons ((3, 3), Nil ())))\n12\n3\n4\n9\nCons (11, Nil ())\nCons (('a', 'a'), Nil ())\n12\n5\nNode (Leaf 1, Leaf 2)\ns\n"
+|] "" "s\n"
 
 
   program clang "globals" [r|

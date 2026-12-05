@@ -185,6 +185,8 @@ genExp env ((_, ty) :< exp) = case exp of
       Nothing -> codegenError ("unknown captured variable " ++ nameString name)
     makeClosure k arg vals
 
+  Closure _ _ -> codegenError "closure at non-function type"
+
   Con c -> do
     (ci, d, payloadTy) <- lookupCon c
     case payloadTy of
@@ -256,7 +258,9 @@ genExp env ((_, ty) :< exp) = case exp of
 
   Lambda _ _ -> codegenError "lambda survived lifting"
 
-  _ -> codegenError "unexpected expression"
+  Sugar _ -> codegenError "sugar survived desugaring"
+
+  Where _ _ -> codegenError "where survived lifting"
 
 pair :: Operand -> Operand -> Builder Operand
 pair x@(Op tx _) y@(Op ty _) = do

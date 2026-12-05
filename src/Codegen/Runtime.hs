@@ -6,6 +6,10 @@ module Codegen.Runtime
   ( runtimeSource
   ) where
 
+import           Term              (charEscapes)
+
+import           Data.Char         (ord)
+import           Data.List         (intercalate)
 import           Text.RawString.QQ
 
 
@@ -161,39 +165,37 @@ void praxis_show_bool(bool b) {
   fputs(b ? "True" : "False", stdout);
 }
 
-static void show_char_escaped(uint32_t c, char quote) {
-  if (c == (uint32_t)quote) printf("\\%c", quote);
-  else if (c == '\\') fputs("\\\\", stdout);
-  else if (c == '\n') fputs("\\n", stdout);
-  else if (c == '\t') fputs("\\t", stdout);
-  else if (c == '\r') fputs("\\r", stdout);
-  else if (c < 0x20 || c >= 0x7f) printf("\\%" PRIu32, c);
-  else putchar((int)c);
+static const struct { uint32_t c; char e; } escapes[] = { |] ++ escapes ++ [r| };
+
+/* Show a character as it is written inside a literal delimited by quote. */
+static void show_escaped(uint32_t c, char quote) {
+  if ((c == '\'' || c == '"') && c != (uint32_t)quote) { putchar((int)c); return; }
+  for (size_t i = 0; i < sizeof escapes / sizeof escapes[0]; i++) {
+    if (escapes[i].c == c) { printf("\\%c", escapes[i].e); return; }
+  }
+  if (c < 0x20 || c == 0x7f) printf("\\u{%" PRIx32 "}", c);
+  else if (c < 0x80) putchar((int)c);
+  else if (c < 0x800) { putchar(0xC0 | c >> 6); putchar(0x80 | (c & 0x3F)); }
+  else if (c < 0x10000) { putchar(0xE0 | c >> 12); putchar(0x80 | (c >> 6 & 0x3F)); putchar(0x80 | (c & 0x3F)); }
+  else {
+    putchar(0xF0 | c >> 18); putchar(0x80 | (c >> 12 & 0x3F)); putchar(0x80 | (c >> 6 & 0x3F)); putchar(0x80 | (c & 0x3F));
+  }
 }
 
 void praxis_show_char(int32_t c) {
   putchar('\'');
-  show_char_escaped((uint32_t)c, '\'');
+  show_escaped((uint32_t)c, '\'');
   putchar('\'');
 }
 
-/* Decode one UTF-8 code point, advancing the index. */
-static uint32_t decode_utf8(const unsigned char* bytes, int64_t length, int64_t* i) {
-  unsigned char b = bytes[*i];
-  int extra = b >= 0xF0 ? 3 : b >= 0xE0 ? 2 : b >= 0xC0 ? 1 : 0;
-  uint32_t c = extra == 3 ? (b & 0x07) : extra == 2 ? (b & 0x0F) : extra == 1 ? (b & 0x1F) : b;
-  (*i)++;
-  for (int k = 0; k < extra && *i < length; k++, (*i)++) c = (c << 6) | (bytes[*i] & 0x3F);
-  return c;
-}
-
+/* Bytes from 0x80 up belong to multi-byte UTF-8 sequences, which are shown as they are. */
 void praxis_show_str(void* p) {
   struct string* s = p;
   putchar('"');
-  int64_t i = 0;
-  while (i < s->length) {
-    uint32_t c = decode_utf8((const unsigned char*)s->bytes, s->length, &i);
-    show_char_escaped(c, '"');
+  for (int64_t i = 0; i < s->length; i++) {
+    unsigned char b = (unsigned char)s->bytes[i];
+    if (b < 0x80) show_escaped(b, '"');
+    else putchar(b);
   }
   putchar('"');
 }
@@ -205,3 +207,7 @@ int main(void) {
   return 0;
 }
 |]
+
+-- | 'charEscapes' as a C initializer of (character, escape) pairs.
+escapes :: String
+escapes = intercalate ", " [ "{" ++ show (ord c) ++ ", " ++ show (ord e) ++ "}" | (e, c) <- charEscapes ]

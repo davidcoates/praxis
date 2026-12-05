@@ -7,10 +7,11 @@ import           Parse.Tokenize.Tokenizer hiding (run)
 import qualified Parse.Tokenize.Tokenizer as Tokenizer (run)
 import           Parse.Tokenize.Unlayout
 import           Praxis
-import           Term                     (Flavor (..), Lit (..))
+import           Term                     (Flavor (..), Lit (..), charEscapes)
 import           Token
 
 import           Control.Applicative      (Alternative (..))
+import           Data.Char                (chr, digitToInt, isHexDigit)
 import qualified Data.Map.Strict          as Map
 import           Data.Maybe               (fromJust)
 
@@ -66,34 +67,27 @@ intLiteral prev = lookahead (match isDigit <|> sign *> match isDigit) *> (Lit . 
   build '-' ns = negate (read ns)
   build n   ns = read (n:ns)
 
-charEscapeSeqs = [
-  ('0', '\0'),
-  ('a', '\a'),
-  ('b', '\b'),
-  ('f', '\f'),
-  ('n', '\n'),
-  ('r', '\r'),
-  ('t', '\t'),
-  ('v', '\v'),
-  ('\"', '"'),
-  ('\'', '\''),
-  ('\\', '\\')]
-
-stringEscapeSeqs = ('&', "") : map (\(a, b) -> (a, b:[])) charEscapeSeqs
-
-escape :: [(Char, a)] -> Tokenizer a
-escape seqs = char '\\' *> (seq <|> expected "escape sequence") where
-    seq = (\c -> fromJust (c `lookup` seqs)) <$> match (`elem` map fst seqs)
+-- | An escape sequence. @wrap@ turns the character a sequence stands for into the result, and @own@ are the sequences
+-- only this kind of literal has.
+escape :: (Char -> a) -> [(Char, a)] -> Tokenizer a
+escape wrap own = char '\\' *> (named <|> wrap <$> unicode <|> expected "escape sequence") where
+  seqs = own ++ map (over second wrap) charEscapes
+  named = (\c -> fromJust (c `lookup` seqs)) <$> match (`elem` map fst seqs)
+  unicode = char 'u' *> (char '{' <|> expected "'{'") *> codePoint <* (char '}' <|> expected "'}'")
+  codePoint = do
+    n <- lookahead hex
+    if n <= 0x10FFFF then chr (fromInteger n) <$ hex else expected "code point at most 10ffff"
+  hex = foldl (\n d -> 16 * n + toInteger (digitToInt d)) 0 <$> (some (match isHexDigit) <|> expected "code point")
 
 charLiteral :: Tokenizer Token
 charLiteral = char '\'' *> ((Lit . Char <$> inner) <* char '\'' <|> expected "unterminated character literal") where
   inner :: Tokenizer Char
-  inner = escape charEscapeSeqs <|> match (/= '\'')
+  inner = escape id [] <|> match (/= '\'')
 
 stringLiteral :: Tokenizer Token
 stringLiteral = char '"' *> ((Lit . String <$> inner) <* char '"' <|> expected "unterminated string literal") where
   inner :: Tokenizer String
-  inner = concat <$> many (escape stringEscapeSeqs <|> ((:[]) <$> match (/= '"')))
+  inner = concat <$> many (escape (:[]) [('&', "")] <|> ((:[]) <$> match (/= '"')))
 
 keywordMap :: Map.Map String Keyword
 keywordMap = Map.fromList [ (keywordString kw, kw) | kw <- [minBound..maxBound] ]

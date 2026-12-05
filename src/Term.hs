@@ -21,6 +21,7 @@ module Term
   , ExpSugar(..)
   , Inbuilt(..)
   , Lit(..)
+  , charEscapes
   , Pat(..)
   , Program(..)
   , Substitution
@@ -60,7 +61,10 @@ module Term
 import           Common
 import           Stage
 
-import           Data.Set (Set)
+import           Data.Char  (ord)
+import           Data.Set   (Set)
+import           Data.Tuple (swap)
+import           Numeric    (showHex)
 
 
 -- * OPERATORS *
@@ -201,13 +205,36 @@ data Lit
   | String String
   deriving (Eq, Ord)
 
--- TODO remove?
+-- | The escape sequences shared by character and string literals, as the character after the backslash and the
+-- character it stands for.
+charEscapes :: [(Char, Char)]
+charEscapes =
+  [ ('0', '\0')
+  , ('a', '\a')
+  , ('b', '\b')
+  , ('f', '\f')
+  , ('n', '\n')
+  , ('r', '\r')
+  , ('t', '\t')
+  , ('v', '\v')
+  , ('"', '"')
+  , ('\'', '\'')
+  , ('\\', '\\')
+  ]
+
+-- | Literals are shown as they are written, so that the output reads back as the same literal.
 instance Show Lit where
   show = \case
     Bool b    -> show b
-    Char c    -> show c
+    Char c    -> "'" ++ escape '\'' c ++ "'"
     Integer i -> show i
-    String s  -> show s
+    String s  -> "\"" ++ concatMap (escape '"') s ++ "\""
+    where
+      escape quote c
+        | c `elem` ['\'', '"'] && c /= quote          = [c]
+        | Just e <- lookup c (map swap charEscapes) = ['\\', e]
+        | c < ' ' || c == '\DEL'                    = "\\u{" ++ showHex (ord c) "}"
+        | otherwise                                = [c]
 
 data Pat (s :: Stage)
   = PatAt Name (Annotated s Pat)

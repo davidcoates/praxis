@@ -37,6 +37,11 @@ instance Applicative (Parser t) where
     Left  e -> set result (Left e) r -- Same value as r, but with the correct type
     Right f -> let r' = runParser q (view remaining r) in over consumed (|| view consumed r) $ over result (right (\q -> f q)) r'
 
+instance Monad (Parser t) where
+  (>>=) p f = Parser $ \ts -> let r = runParser p ts in case view result r of
+    Left  e -> set result (Left e) r
+    Right x -> over consumed (|| view consumed r) (runParser (f x) (view remaining r))
+
 instance Alternative (Parser t) where
   empty = Parser $ \ts -> Result (Left Skip) ts False
   (<|>) a b = Parser $ \ts -> let r = runParser a ts in case view result r of

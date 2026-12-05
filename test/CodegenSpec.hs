@@ -434,9 +434,9 @@ main () = do
   let s = "héllo" : String
   put_str_ln &s
   print &s
-  let t = "tab\there" : String
+  let t = "tab\there\v\f\b\01\u{7f}\"'" : String
   print &t
-  print ('\n', 'é', 'z')
+  print ('\n', 'é', '\u{1F600}')
   put_str "no newline"
   put_str_ln ""
   let n = get_int ()
@@ -448,7 +448,7 @@ main () = do
   drop s
   drop t
   drop rest
-|] "21\n18446744073709551615\nrest of input\n" "héllo\n\"h\\233llo\"\n\"tab\\there\"\n('\\n', ('\\233', 'z'))\nno newline\n42\n18446744073709551615\nrest of input\n\"rest of input\\n\"\n"
+|] "21\n18446744073709551615\nrest of input\n" "héllo\n\"héllo\"\n\"tab\\there\\v\\f\\b\\01\\u{7f}\\\"'\"\n('\\n', ('é', '😀'))\nno newline\n42\n18446744073709551615\nrest of input\n\"rest of input\\n\"\n"
 
 
   compiled clang "inexhaustive switch" [r|

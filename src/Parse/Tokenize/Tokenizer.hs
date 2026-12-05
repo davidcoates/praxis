@@ -23,6 +23,9 @@ instance Applicative Tokenizer where
   pure x = Tokenizer $ pure (pure x)
   (<*>) (Tokenizer s) (Tokenizer t) = Tokenizer $ (fmap (<*>) s) <*> t
 
+instance Monad Tokenizer where
+  Tokenizer t >>= f = Tokenizer $ t >>= \x -> (x *>) <$> runTokenizer (f (view value x))
+
 instance Alternative Tokenizer where
   empty = Tokenizer empty
   Tokenizer a <|> Tokenizer b = Tokenizer (a <|> b)

@@ -14,6 +14,7 @@ import                          Common
 import                          Data.Array.IO    (IOArray)
 import                qualified Data.Array.IO    as ArrayIO
 import                          System.IO.Unsafe (unsafePerformIO)
+import                qualified Term
 
 
 -- Indexed by Int, so that an empty array has bounds (0, -1) rather than wrapping around
@@ -83,11 +84,11 @@ instance Show Value where
   show value = case value of
     Array a       -> let vs = unsafePerformIO (ArrayIO.getElems a) in "[" ++ intercalate ", " (map show vs) ++ "]" -- eek!
     Bool b        -> show b
-    Char c        -> show c
+    Char c        -> show (Term.Char c)
     Data n v      -> show n ++ maybe "" ((" " ++) . showPayload) v
     Fn f          -> "«function»"
     Pair a b      -> "(" ++ show a ++ ", " ++ show b ++ ")"
-    String s      -> show s
+    String s      -> show (Term.String s)
     I8 i          -> show i
     I16 i         -> show i
     I32 i         -> show i

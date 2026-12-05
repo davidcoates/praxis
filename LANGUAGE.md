@@ -303,16 +303,16 @@ From the tightest binding:
 
 | Operator | Function | Associativity | Precedence |
 |---|---|---|---|
+| `_ [ _ ]` | `at_array` | | above `-` and `!` |
 | `- _` | `negate` | | above `*` |
 | `! _` | `not` | | above `==` and `&&` |
+| `_ . _` | `compose` | right | below `[ ]` |
 | `_ * _` | `multiply` | left | above `+` |
 | `_ + _`, `_ - _` | `add`, `subtract` | left | |
 | `_ == _`, `_ != _`, `_ < _`, `_ > _`, `_ <= _`, `_ >= _` | `eq`, `neq`, `lt`, `gt`, `lte`, `gte` | | below `+`, above `&&` |
 | `_ && _` | `and` | left | |
 | `_ \|\| _` | `or` | left | below `&&` |
-| `_ . _` | `compose` | right | |
-| `_ [ _ ]` | `at_array` | | |
-| `_ [ _ ] <- _` | `set_array` | | |
+| `_ [ _ ] <- _` | `set_array` | | below `\|\|` and `.` |
 
 Two operators can be mixed without brackets only if a chain of declared relations orders them.
 

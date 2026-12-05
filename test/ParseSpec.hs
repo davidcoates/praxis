@@ -28,6 +28,15 @@ spec = do
           , ("n-1", "n - 1")
           , ("n -1", "n - 1")
           , ("if a then if b then c else d else e", "if a then (if b then c else d) else e")
+          , ("a [ i ] + 1", "(a [ i ]) + 1")
+          , ("a [ i ] == 0", "(a [ i ]) == 0")
+          , ("! a [ i ]", "! (a [ i ])")
+          , ("- a [ i ]", "- (a [ i ])")
+          , ("fs [ 0 ] . g", "(fs [ 0 ]) . g")
+          , ("a [ i ] <- x + 1", "a [ i ] <- (x + 1)")
+          , ("a [ i ] <- b [ j ] == 0", "a [ i ] <- ((b [ j ]) == 0)")
+          , ("a [ i ] <- f . g", "a [ i ] <- (f . g)")
+          , ("a [ i ] [ j ] <- x", "(a [ i ]) [ j ] <- x")
           ]
 
     forM_ expressions $ \(a, b) -> do

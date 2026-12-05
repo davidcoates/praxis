@@ -208,13 +208,6 @@ operator (_ * _) = multiply where
 operator (- _) = negate where
   precedence above (_ * _)
 
-operator (_ . _) = compose where
-  right associative
-
-operator (_ [ _ ]) = at_array
-
-operator (_ [ _ ] <- _) = set_array
-
 operator (! _) = not
 
 operator (_ && _) = and where
@@ -245,5 +238,19 @@ operator (_ <= _) = lte where
 
 operator (_ >= _) = gte where
   precedence equal (_ == _)
+
+operator (_ [ _ ]) = at_array where
+  precedence
+    above (- _)
+    above (! _)
+
+operator (_ . _) = compose where
+  right associative
+  precedence below (_ [ _ ])
+
+operator (_ [ _ ] <- _) = set_array where
+  precedence
+    below (_ || _)
+    below (_ . _)
 
 |]

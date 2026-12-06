@@ -135,6 +135,7 @@ inbuilts =
   , (InbuiltNegate,   poly [pa] [integral a] (fn a a))                              -- forall a | a : Integral. a -> a
   , (InbuiltGetInt,   poly [pa] [integral a] (fn unit a))                           -- forall a | a : Integral. () -> a
   , (InbuiltGetStr,   mono (fn unit string))                                        -- () -> String
+  , (InbuiltGetLine,  mono (fn unit (option string)))                               -- () -> Option String
   , (InbuiltPutInt,   poly [pa] [integral a] (fn a unit))                           -- forall a | a : Integral. a -> ()
   , (InbuiltPutStr,   poly [pr] [] (fn (op r string) unit))                         -- forall &r. &r String -> ()
   , (InbuiltPutStrLn, poly [pr] [] (fn (op r string) unit))                         -- forall &r. &r String -> ()
@@ -165,6 +166,7 @@ inbuilts =
     (pr, r) = var Ref "r"
     con name = unsourced (TypeCon (mkName name))
     array ty = unsourced (TypeApply (con "Array") ty)
+    option ty = unsourced (TypeApply (con "Option") ty)
     bool = con "Bool"
     string = con "String"
     usize = con "USize"

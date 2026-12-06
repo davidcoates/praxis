@@ -130,7 +130,7 @@ type Substitution (s :: Stage) = [(Annotated s TypePat, Annotated s Type)]
 
 data Inbuilt
   = InbuiltAdd | InbuiltSubtract | InbuiltMultiply | InbuiltNegate
-  | InbuiltGetInt | InbuiltPutInt | InbuiltGetStr | InbuiltPutStr | InbuiltPutStrLn
+  | InbuiltGetInt | InbuiltPutInt | InbuiltGetStr | InbuiltGetLine | InbuiltPutStr | InbuiltPutStrLn
   | InbuiltCompose | InbuiltPrint | InbuiltNewArray | InbuiltAtArray | InbuiltLenArray | InbuiltSetArray
   | InbuiltNot | InbuiltOr | InbuiltAnd
   | InbuiltEq | InbuiltNeq | InbuiltLt | InbuiltGt | InbuiltLte | InbuiltGte
@@ -146,6 +146,7 @@ instance Show Inbuilt where
     InbuiltGetInt   -> "get_int"
     InbuiltPutInt   -> "put_int"
     InbuiltGetStr   -> "get_str"
+    InbuiltGetLine  -> "get_line"
     InbuiltPutStr   -> "put_str"
     InbuiltPutStrLn -> "put_str_ln"
     InbuiltCompose  -> "compose"

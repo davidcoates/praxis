@@ -293,6 +293,7 @@ f : forall a b | a : Copy, b : Drop. (a, b) -> (a, a)
 | `get_int` | `forall a \| a : Integral. () -> a` |
 | `put_int` | `forall a \| a : Integral. a -> ()`, followed by a newline |
 | `get_str` | `() -> String`, the rest of the input |
+| `get_line` | `() -> Option String`, a line without its newline, or `None` at the end of the input |
 | `put_str`, `put_str_ln` | `forall &r. &r String -> ()` |
 | `print` | `forall &r a. &r a -> ()`, followed by a newline |
 

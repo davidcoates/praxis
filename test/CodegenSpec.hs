@@ -479,6 +479,28 @@ main () = do
 |] "abc\n" "abc\n\"\"\n"
 
 
+  program clang "get_line" [r|
+rec
+  echo : () -> ()
+  echo () = case get_line () of
+    Some s -> do
+      print &s
+      echo ()
+    None -> ()
+
+main : () -> ()
+main () = echo ()
+|] "a\n\nb" "\"a\"\n\"\"\n\"b\"\n"
+
+
+  program clang "get_line without naming Option" [r|
+main : () -> ()
+main () = do
+  let l = get_line ()
+  print &l
+|] "abc\n" "Some \"abc\"\n"
+
+
   compiled clang "inexhaustive switch" [r|
 f : I32 -> I32
 f n = switch

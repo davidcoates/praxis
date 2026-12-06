@@ -137,6 +137,23 @@ void* praxis_get_str(void) {
   return s;
 }
 
+/* Reads a line without its newline, or returns NULL at the end of the input. */
+void* praxis_get_line(void) {
+  char* line = NULL;
+  size_t capacity = 0;
+  ssize_t length = getline(&line, &capacity, stdin);
+  if (length < 0) {
+    free(line);
+    return NULL;
+  }
+  if (length > 0 && line[length - 1] == '\n') length--;
+  struct string* s = praxis_alloc(sizeof(struct string) + length);
+  s->length = length;
+  memcpy(s->bytes, line, length);
+  free(line);
+  return s;
+}
+
 void praxis_put_str(void* p) {
   struct string* s = p;
   fwrite(s->bytes, 1, s->length, stdout);

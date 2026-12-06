@@ -9,6 +9,7 @@ import           Codegen.Builder
 import           Codegen.IR
 import           Codegen.Layout
 import           Common
+import           Lower.Monomorphize (specializedCon)
 import           Term            hiding (Op)
 
 import           Prelude         hiding (null)
@@ -62,6 +63,29 @@ body inbuilt argTy retTy a = case inbuilt of
     return unitConst
 
   InbuiltGetStr   -> runtimeCall "praxis_get_str" Ptr []
+
+  InbuiltGetLine -> do
+    line <- runtimeCall "praxis_get_line" Ptr []
+    let string = unsourced (TypeCon (mkName "String"))
+    (some, d, _) <- lift (specializedCon (mkName "Some") [string]) >>= lookupCon
+    (none, _, _) <- lift (specializedCon (mkName "None") [string]) >>= lookupCon
+    eof <- instr i1 (ICmp "eq" line null)
+    noneL <- freshLabel "none"
+    someL <- freshLabel "some"
+    joinL <- freshLabel "join"
+    terminate (CondBr eof noneL someL)
+    newBlock noneL
+    n <- constructData d none unitConst
+    noneEnd <- currentBlock
+    terminate (Br joinL)
+    newBlock someL
+    s <- constructData d some line
+    someEnd <- currentBlock
+    terminate (Br joinL)
+    newBlock joinL
+    rt <- lowerType retTy
+    instr rt (Phi rt [(n, noneEnd), (s, someEnd)])
+
   InbuiltPutStr   -> runtimeCall_ "praxis_put_str" [a] >> return unitConst
   InbuiltPutStrLn -> runtimeCall_ "praxis_put_str_ln" [a] >> return unitConst
 

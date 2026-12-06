@@ -4,6 +4,7 @@
 module Lower.Monomorphize
   ( run
   , specKey
+  , specializedCon
   ) where
 
 import           Check.Type.Instance (Truth (..), isRef, unapplyTypeCon)
@@ -93,6 +94,10 @@ monomorphizeExp ((src, ty) :< exp) = assertNormalized ty >> ((src, ty) :<) <$> c
     Just monoConName <- lift $ (lowerState . specializations) `uses` Map.lookup (name, key)
     return (Con monoConName)
 
+  Inbuilt _ _ -> do
+    specializeDataTypesIn ty
+    return exp
+
   Where body decls -> do
     let (wherePolyDecls, whereMonoDecls) = partition isPolymorphic decls
         newLocalPolyNames = Set.fromList [ name | (_ :< DeclTermVar name _ _) <- wherePolyDecls ]
@@ -175,6 +180,24 @@ specializeDeclTerm monoName subst (_ :< DeclTermVar _ qTy bodyExp) = do
   monoBody <- applySubst subst bodyExp >>= monomorphizeExp
   return (unsourced (DeclTerm (unsourced (DeclTermVar monoName monoTy monoBody))))
 specializeDeclTerm _ _ (_ :< DeclTermSugar _) = error "sugar survived desugaring"
+
+-- | Specialize every polymorphic data type applied in a type.
+specializeDataTypesIn :: Typed Type -> MonoM ()
+specializeDataTypesIn ty = case view value ty of
+  TypeApply _ _ | Just (name, args) <- unapplyTypeCon ty -> do
+    poly <- lift $ (lowerState . polyDataDecls) `uses` Map.lookup name
+    forM_ poly $ \(_ :< DeclTypeData _ _ typePats _) -> specializeDataType name (zip typePats args)
+    mapM_ specializeDataTypesIn args
+  TypeApplyOp _ t -> specializeDataTypesIn t
+  TypeFn a b      -> specializeDataTypesIn a >> specializeDataTypesIn b
+  TypePair a b    -> specializeDataTypesIn a >> specializeDataTypesIn b
+  _               -> return ()
+
+-- | The monomorphic name of a constructor of a polymorphic data type, at type arguments which have been specialized.
+specializedCon :: Name -> [Typed Type] -> Praxis Name
+specializedCon con args = do
+  Just name <- (lowerState . specializations) `uses` Map.lookup (con, args)
+  return name
 
 -- | Look up or create the monomorphic name for a specialization of a polymorphic data type.
 specializeDataType :: Name -> Substitution TypedS -> MonoM Name

@@ -11,6 +11,7 @@ import           Eval.State
 import           Eval.Value        (Value, integerToValue, valueToInteger)
 import qualified Eval.Value        as Value
 import           Introspect
+import           Lower.Monomorphize (specializedCon)
 import           Praxis
 import           Term
 
@@ -192,6 +193,7 @@ evalInbuilt inbuilt tys = return $ case inbuilt of
   InbuiltLte      -> liftIIB (<=)
   InbuiltGte      -> liftIIB (>=)
   InbuiltGetStr   -> Value.Fn (\Value.Unit -> Value.String <$> liftIOUnsafe getStr)
+  InbuiltGetLine  -> Value.Fn (\Value.Unit -> readLine)
   InbuiltPutStr   -> Value.Fn (\(Value.String s) -> liftIOUnsafe (putStr s) >> pure Value.Unit)
   InbuiltPutStrLn -> Value.Fn (\(Value.String s) -> liftIOUnsafe (putStrLn s) >> pure Value.Unit)
   InbuiltCompose  -> Value.Fn (\(Value.Pair (Value.Fn f) (Value.Fn g)) -> pure (Value.Fn (\x -> g x >>= f)))
@@ -219,6 +221,18 @@ getStr :: IO String
 getStr = do
   eof <- isEOF
   if eof then return "" else (:) <$> getChar <*> getStr
+
+-- | Read a line without its newline, or None at the end of the input.
+readLine :: Praxis Value
+readLine = do
+  eof <- liftIOUnsafe isEOF
+  if eof
+    then (\none -> Value.Data none Nothing) <$> specializedCon (mkName "None") [string]
+    else do
+      line <- liftIOUnsafe getLine
+      (\some -> Value.Data some (Just (Value.String line))) <$> specializedCon (mkName "Some") [string]
+  where
+    string = unsourced (TypeCon (mkName "String"))
 
 -- | Read a line holding a decimal integer, which must be within the bounds of the type.
 getInt :: (Integer -> Value) -> (Value -> Integer) -> Praxis Value

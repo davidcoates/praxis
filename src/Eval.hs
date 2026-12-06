@@ -191,7 +191,7 @@ evalInbuilt inbuilt tys = return $ case inbuilt of
   InbuiltGt       -> liftIIB (>)
   InbuiltLte      -> liftIIB (<=)
   InbuiltGte      -> liftIIB (>=)
-  InbuiltGetStr   -> Value.Fn (\Value.Unit -> Value.String <$> liftIOUnsafe getContents)
+  InbuiltGetStr   -> Value.Fn (\Value.Unit -> Value.String <$> liftIOUnsafe getStr)
   InbuiltPutStr   -> Value.Fn (\(Value.String s) -> liftIOUnsafe (putStr s) >> pure Value.Unit)
   InbuiltPutStrLn -> Value.Fn (\(Value.String s) -> liftIOUnsafe (putStrLn s) >> pure Value.Unit)
   InbuiltCompose  -> Value.Fn (\(Value.Pair (Value.Fn f) (Value.Fn g)) -> pure (Value.Fn (\x -> g x >>= f)))
@@ -213,6 +213,12 @@ evalInbuilt inbuilt tys = return $ case inbuilt of
     liftI f = f (con, decon)
     liftIII f = Value.Fn (\(Value.Pair x y) -> return (con (f (decon x) (decon y))))
     liftIIB f = Value.Fn (\(Value.Pair x y) -> return (Value.Bool (f (decon x) (decon y))))
+
+-- | Read the rest of the input.
+getStr :: IO String
+getStr = do
+  eof <- isEOF
+  if eof then return "" else (:) <$> getChar <*> getStr
 
 -- | Read a line holding a decimal integer, which must be within the bounds of the type.
 getInt :: (Integer -> Value) -> (Value -> Integer) -> Praxis Value

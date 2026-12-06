@@ -478,6 +478,16 @@ main () = do
 |] "21\n18446744073709551615\nrest of input\n" "héllo\n\"héllo\"\n\"tab\\there\\v\\f\\b\\01\\u{7f}\\\"'\"\n('\\n', ('é', '😀'))\nno newline\n42\n18446744073709551615\nrest of input\n\"rest of input\\n\"\n"
 
 
+  program clang "get_str at end of input" [r|
+main : () -> ()
+main () = do
+  let a = get_str ()
+  let b = get_str ()
+  put_str &a
+  print &b
+|] "abc\n" "abc\n\"\"\n"
+
+
   compiled clang "inexhaustive switch" [r|
 f : I32 -> I32
 f n = switch

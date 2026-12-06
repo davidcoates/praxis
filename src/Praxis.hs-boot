@@ -1,6 +1,7 @@
 module Praxis
   ( Praxis
   , liftIOUnsafe
+  , throw
   )
   where
 
@@ -12,3 +13,5 @@ data PraxisState
 type Praxis = ExceptT String (StateT PraxisState IO)
 
 liftIOUnsafe :: IO a -> Praxis a
+
+throw :: Pretty a => a -> Praxis b

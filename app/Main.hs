@@ -19,7 +19,7 @@ main = hSetBuffering stdin LineBuffering >> do
   args <- getArgs
   result <- runWithPrelude (parse args)
   case result of
-    Left err -> hPutStrLn stderr err >> exitFailure
+    Left err -> hFlush stdout >> hPutStrLn stderr err >> exitFailure
     Right () -> return ()
 
 data Mode = Interactive (Maybe FilePath)
@@ -94,18 +94,16 @@ help = Praxis.abort (pretty helpStr) where
     , "-h           help"
     ]
 
-forever :: Praxis a -> Praxis a
-forever p = do
-  result <- try p
-  case result of
-    Left err -> liftIO (hPutStrLn stderr err)
-    Right _  -> return ()
-  forever p
-
 repl :: Praxis ()
-repl = forever $ do
+repl = do
   liftIO (putStr "> " >> hFlush stdout)
-  liftIO getLine >>= evalAndPrint
+  eof <- liftIO isEOF
+  if eof then liftIO (putStrLn "") else do
+    result <- try (liftIO getLine >>= evalAndPrint)
+    case result of
+      Left err -> liftIO (hFlush stdout >> hPutStrLn stderr err)
+      Right _  -> return ()
+    repl
 
 evalAndPrint :: String -> Praxis ()
 evalAndPrint s = do

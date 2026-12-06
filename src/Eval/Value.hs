@@ -8,7 +8,7 @@ module Eval.Value
   , newArray
   ) where
 
-import {-# SOURCE #-}           Praxis           (Praxis, liftIOUnsafe)
+import {-# SOURCE #-}           Praxis           (Praxis, liftIOUnsafe, throw)
 
 import                          Common
 import                          Data.Array.IO    (IOArray)
@@ -72,10 +72,19 @@ lenArray :: Array -> Praxis USize
 lenArray a = liftIOUnsafe (fromIntegral . ArrayIO.rangeSize <$> ArrayIO.getBounds a)
 
 readArray :: Array -> USize -> Praxis Value
-readArray a i = liftIOUnsafe (ArrayIO.readArray a (fromIntegral i))
+readArray a i = do
+  checkBounds a i
+  liftIOUnsafe (ArrayIO.readArray a (fromIntegral i))
 
 writeArray :: Array -> USize -> Value -> Praxis ()
-writeArray a i e = liftIOUnsafe (ArrayIO.writeArray a (fromIntegral i) e)
+writeArray a i e = do
+  checkBounds a i
+  liftIOUnsafe (ArrayIO.writeArray a (fromIntegral i) e)
+
+checkBounds :: Array -> USize -> Praxis ()
+checkBounds a i = do
+  n <- lenArray a
+  when (i >= n) $ throw ("array index out of bounds" :: String)
 
 newArray :: [Value] -> Praxis Value
 newArray vs = liftIOUnsafe (Array <$> ArrayIO.newListArray (0, length vs - 1) vs)

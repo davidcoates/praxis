@@ -26,3 +26,7 @@ empty = new_array (0, \() -> 7)
       runEvaluate program "len_array xs" `shouldReturn` "3"
       runEvaluate program "empty" `shouldReturn` "[]"
       runEvaluate program "len_array empty" `shouldReturn` "0"
+
+    it "fails out of bounds" $ do
+      runEvaluate program "at_array (&xs, 3)" `shouldReturn` "evaluate error: array index out of bounds"
+      runEvaluate program "set_array (new_array (3, \\() -> 7), 3, 0)" `shouldReturn` "evaluate error: array index out of bounds"

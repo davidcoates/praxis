@@ -8,7 +8,6 @@ import           Text.RawString.QQ
 import qualified Codegen
 import           Common
 import           Eval              (runMain)
-import           Inbuilts          (runWithPrelude)
 import           Introspect
 import           Praxis
 import           Util
@@ -160,8 +159,6 @@ main () = do
   program clang "enums and unboxed data" [r|
 datatype Color = Red | Green | Blue
 
-datatype Option a = None () | Some a
-
 datatype Box a = Box a
 
 datatype Shape = Circle I32 | Rect (I32, I32)
@@ -177,7 +174,7 @@ next = cases
 unwrap : (Option I32, I32) -> I32
 unwrap (o, d) = case o of
   Some x  -> x
-  None () -> d
+  None    -> d
 
 unbox : forall a. Box a -> a
 unbox (Box x) = x
@@ -191,7 +188,7 @@ main : () -> ()
 main () = do
   print (next Red, next Blue)
   put_int (unwrap (Some 3, 0))
-  put_int (unwrap (None (), 9))
+  put_int (unwrap (None, 9))
   put_int (area (Circle 2) + area (Rect (3, 4)))
   print (Some Green, Rect (1, 2))
   let n = case Rect (5, 6) of
@@ -240,15 +237,13 @@ main () = do
   program clang "closures in data" [r|
 datatype Box = Box (I32 -> I32)
 
-datatype Option a = None () | Some a
-
 apply_box : forall &r. (&r Box, I32) -> I32
 apply_box (Box f, x) = f x
 
 apply_opt : (Option (I32 -> I32), I32) -> I32
 apply_opt (o, x) = case o of
   Some f  -> f x
-  None () -> x
+  None    -> x
 
 main : () -> ()
 main () = do
@@ -256,7 +251,7 @@ main () = do
   put_int (apply_box (&b, 1) + apply_box (&b, 2))
   let o = Some (\x -> x * 10)
   put_int (apply_opt (o, 1) + apply_opt (o, 2))
-  put_int (apply_opt (None (), 5))
+  put_int (apply_opt (None, 5))
   let fs = (\x -> x + 1, \x -> x + 2)
   let (p, q) = fs
   put_int (p 0 + q 0)
@@ -266,8 +261,6 @@ main () = do
 
   program clang "boxed lists" [r|
 rec datatype List a = Nil () | Cons (a, List a)
-
-datatype Option a = None () | Some a
 
 rec
   sum : forall &r. &r List I32 -> I32
@@ -308,12 +301,12 @@ rec
 second : List I32 -> Option I32
 second = cases
   Cons (_, Cons (y, _)) -> Some y
-  _                     -> None ()
+  _                     -> None
 
 unwrap : (Option I32, I32) -> I32
 unwrap (o, d) = case o of
   Some x  -> x
-  None () -> d
+  None    -> d
 
 main : () -> ()
 main () = do
@@ -374,19 +367,17 @@ main () = do
   program clang "references in data type arguments" [r|
 rec datatype List a = Nil () | Cons (a, List a)
 
-datatype Option a = None () | Some a
-
 head : forall ?v a | ?v List a : Drop. ?v List a -> Option (?v a)
 head = cases
   Cons (x, _) -> Some x
-  Nil ()      -> None ()
+  Nil ()      -> None
 
 main : () -> ()
 main () = do
   let ss = Cons ("s" : String, Nil ())
   read ss in case head ss of
     Some s  -> put_str_ln s
-    None () -> ()
+    None    -> ()
   drop ss
 |] "" "s\n"
 

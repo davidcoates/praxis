@@ -3,10 +3,9 @@ module Main where
 import qualified Codegen
 import           Common
 import           Eval               (runMain)
-import           Inbuilts           (runWithPrelude)
 import           Introspect
 import           Praxis
-import           Util               (eval, lower)
+import           Util               (eval, lower, runWithPrelude)
 
 import           System.Environment
 import           System.Exit        (exitFailure)

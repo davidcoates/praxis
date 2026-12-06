@@ -117,7 +117,7 @@ rec
 
 ```
 datatype Color = Red | Green | Blue
-datatype Option a = None () | Some a
+datatype Box a = Box a
 rec datatype List a = Nil () | Cons (a, List a)
 ```
 
@@ -252,6 +252,7 @@ f : forall a b | a : Copy, b : Drop. (a, b) -> (a, a)
 | `Bool`, `Char`, `()` | |
 | `String` | an owned string |
 | `Array a` | an owned array |
+| `Option a` | `Some a` or `None`, declared in the prelude |
 
 ## Ownership
 

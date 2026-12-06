@@ -1,7 +1,8 @@
 {-# LANGUAGE QuasiQuotes #-}
 
 module Inbuilts
-  ( runWithPrelude
+  ( importInbuilts
+  , prelude
   , integral
   , clone
   , drop
@@ -12,7 +13,6 @@ module Inbuilts
 import           Check.State
 
 import           Common
-import qualified Parse             (run)
 import           Praxis
 import           Prelude           hiding (drop)
 import           Term              hiding (Lit (..), Pair, Unit)
@@ -177,21 +177,19 @@ inbuilts =
 initialInbuiltEnv :: InbuiltEnv
 initialInbuiltEnv = Map.fromList [ (mkName (show inbuilt), (inbuilt, qTy)) | (inbuilt, qTy) <- inbuilts ]
 
-runWithPrelude :: Praxis a -> IO (Either String a)
-runWithPrelude c = runPraxis (importPrelude >> c) where
-  importPrelude :: Praxis ()
-  importPrelude = do
-    checkState . instanceEnv .= initialInstanceEnv
-    checkState . kindState . typeConEnv .= initialTypeConEnv
-    checkState . kindState . storageEnv .= initialStorageEnv
-    checkState . typeState . inbuiltEnv .= initialInbuiltEnv
-    flags . silent .= True
-    Parse.run "<prelude>" prelude :: Praxis (Bare Program)
-    flags . silent .= False
+importInbuilts :: Praxis ()
+importInbuilts = do
+  checkState . instanceEnv .= initialInstanceEnv
+  checkState . kindState . typeConEnv .= initialTypeConEnv
+  checkState . kindState . storageEnv .= initialStorageEnv
+  checkState . typeState . inbuiltEnv .= initialInbuiltEnv
 
 
 -- TODO interfaces
 prelude = [r|
+
+-- Data types
+datatype Option a = Some a | None
 
 -- Operators
 operator (_ + _) = add where

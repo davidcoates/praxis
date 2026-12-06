@@ -3,6 +3,7 @@ module Util
   , check
   , lower
   , eval
+  , runWithPrelude
 
   , runPretty
   , runUnlabelled
@@ -40,6 +41,14 @@ eval ty name term = do
     (ProgramT, prog)    -> Eval.run prog
     (ExpT, (prog, exp)) -> Eval.run prog >> Eval.run exp
     _                   -> error "Util.eval: unexpected term type"
+
+runWithPrelude :: Praxis a -> IO (Either String a)
+runWithPrelude c = runPraxis (importPrelude >> c) where
+  importPrelude = do
+    importInbuilts
+    flags . silent .= True
+    lower ProgramT "<prelude>" prelude
+    flags . silent .= False
 
 -- Helpers for tests
 

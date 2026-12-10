@@ -133,9 +133,15 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
   TypeIsSub _ (_ :< TypeUni Plain _) -> return skip
 
   TypeIsSub op1 op2 | isTypeOp op1 -> do
-    if expandTypeOps op1 `Set.isSubsetOf` expandTypeOps op2
-      then return tautology
-      else return skip
+    let ops1 = expandTypeOps op1
+        ops2 = expandTypeOps op2
+    -- Widening a value or a view would give a reference that no read created.
+    return $ if ops1 == ops2 then tautology
+      else if not (ops1 `Set.isSubsetOf` ops2) then skip
+      else case isRef op1 of
+        Yes     -> tautology
+        Unknown -> skip
+        _       -> contradiction
 
   TypeIsSub ty1 ty2 -> return $ subgoals [ Subgoal (a :< TypeIsEq ty1 ty2) ]
 

@@ -77,6 +77,78 @@ do
 |]) `shouldReturn` "[( )] let [List I32] xs = [( I32 , List I32 ) -> List I32] Cons ( [I32] 1 , [( I32 , List I32 ) -> List I32] Cons ( [I32] 2 , [( I32 , List I32 ) -> List I32] Cons ( [I32] 3 , [( ) -> List I32] Nil [( )] ( ) ) ) ) in read xs in [( )] [&'l1 List I32 -> Box &'l1 ( List I32 )] Box [&'l1 List I32] xs seq [( )] ( )"
 
 
+  describe "one view for several arguments" $ do
+
+    let program = trim [r|
+rec datatype List a = Nil () | Cons (a, List a)
+
+-- TODO this ought to be a no-op for value views
+rec
+  copy : forall ?v a. ?v List a -> List (?v a)
+  copy = cases
+    Nil ()       -> Nil ()
+    Cons (x, xs) -> Cons (x, copy xs)
+
+rec
+  concat : forall ?v a. (?v List a, ?v List a) -> List (?v a)
+  concat = cases
+    (Nil (), ys) -> copy ys
+    (Cons (x, xs), ys) -> Cons (x, concat (xs, ys))
+
+operator (_ ++ _) = concat where
+  left associative
+|]
+
+    it "parses" $ runPretty (parse ProgramT "<program>" program) `shouldReturn` trim [r|
+rec
+  datatype boxed List a = Nil ( ) | Cons ( a , List a )
+rec
+  copy : forall ?v a . ?v List a -> List ( ?v a ) = \ arg -> case arg of
+    Nil ( ) -> Nil ( )
+    Cons ( x , xs ) -> Cons ( x , copy xs )
+rec
+  concat : forall ?v a . ( ?v List a , ?v List a ) -> List ( ?v a ) = \ arg -> case arg of
+    ( Nil ( ) , ys ) -> copy ys
+    ( Cons ( x , xs ) , ys ) -> Cons ( x , concat ( xs , ys ) )
+|]
+
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+rec
+  datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
+rec
+  copy : forall ?v a . ?v List a -> List ( ?v a ) = \ [?v List a] arg -> [List ( ?v a )] case [?v List a] arg of
+    [?v List a] Nil [( )] ( ) -> [( ) -> List ( ?v a )] Nil [( )] ( )
+    [?v List a] Cons ( [?v a] x , [?v List a] xs ) -> [( ?v a , List ( ?v a ) ) -> List ( ?v a )] Cons ( [?v a] x , [?v List a -> List ( ?v a )] copy [?v List a] xs )
+rec
+  concat : forall ?v a . ( ?v List a , ?v List a ) -> List ( ?v a ) = \ [( ?v List a , ?v List a )] arg -> [List ( ?v a )] case [( ?v List a , ?v List a )] arg of
+    ( [?v List a] Nil [( )] ( ) , [?v List a] ys ) -> [?v List a -> List ( ?v a )] copy [?v List a] ys
+    ( [?v List a] Cons ( [?v a] x , [?v List a] xs ) , [?v List a] ys ) -> [( ?v a , List ( ?v a ) ) -> List ( ?v a )] Cons ( [?v a] x , [( ?v List a , ?v List a ) -> List ( ?v a )] concat ( [?v List a] xs , [?v List a] ys ) )
+|]
+
+    it "evals" $ do
+
+      runEvaluate program [r|
+do
+  let xs = Cons (1, Cons (2, Cons (3, Nil ())))
+  let ys = Cons (4, Cons (5, Cons (6, Nil ())))
+  xs ++ ys
+|] `shouldReturn` "Cons (1, Cons (2, Cons (3, Cons (4, Cons (5, Cons (6, Nil ()))))))"
+
+      runEvaluate program [r|
+do
+  let xs = Cons (1, Cons (2, Cons (3, Nil ())))
+  let ys = Cons (4, Cons (5, Cons (6, Nil ())))
+  &xs ++ ys
+|] `shouldReturn` "type check error: unable to satisfy: @ ~ &'l0\n  | derived from: &'l0 List I32 ~ List I32\n  | primary cause: binding ys = Cons (4, Cons (5, Cons (6, Nil ()))) at <expression>:4:7\n  | secondary causes:\n  | - application &xs ++ ys at <expression>:5:3\n  | - application Cons (4, Cons (5, Cons (6, Nil ()))) at <expression>:4:12\n  | - binding xs = Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:3:7\n  | - application Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:3:12"
+
+      runEvaluate program [r|
+do
+  let xs = Cons (1, Cons (2, Cons (3, Nil ())))
+  let ys = Cons (4, Cons (5, Cons (6, Nil ())))
+  xs ++ &ys
+|] `shouldReturn` "type check error: unable to satisfy: @ ~ &'l0\n  | derived from: ( List I32 , List I32 ) -> List I32 ~ ( List I32 , &'l0 List I32 ) -> List I32\n  | primary cause: application xs ++ &ys at <expression>:5:3\n  | secondary causes:\n  | - binding xs = Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:3:7\n  | - application Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:3:12\n  | - binding ys = Cons (4, Cons (5, Cons (6, Nil ()))) at <expression>:4:7\n  | - application Cons (4, Cons (5, Cons (6, Nil ()))) at <expression>:4:12"
+
+
   describe "read safety" $ do
 
     let program = trim [r|

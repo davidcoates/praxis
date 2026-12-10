@@ -193,6 +193,10 @@ prelude = [r|
 -- Data types
 datatype Option a = Some a | None
 
+-- Functions
+const : forall a b | a : Capture, b : Drop. a -> b -> a
+const x _ = x
+
 -- Operators
 operator (_ + _) = add where
   left associative

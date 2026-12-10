@@ -151,6 +151,6 @@ forall a b . a
 |]
 
     it "does not type check" $ runPretty (check QTypeT "<type>" ty) `shouldReturn` trim [r|
-kind check error: unsolved constraint: plain ^k2
+kind check error: unsolved constraint: plain ^k4
   | primary cause: type pattern a at <type>:1:8
 |]

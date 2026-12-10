@@ -41,7 +41,7 @@ swap (a, b) = (b, a)
 |]
 
       it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
-type check error at <program>:2:6: underdetermined type ^t0
+type check error at <program>:2:6: underdetermined type ^t2
 |]
 
 

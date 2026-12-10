@@ -284,6 +284,7 @@ f : forall a b | a : Copy, b : Drop. (a, b) -> (a, a)
 | `not` | `Bool -> Bool` |
 | `and`, `or` | `(Bool, Bool) -> Bool` |
 | `compose` | `forall a b c. (b -> c, a -> b) -> a -> c` |
+| `const` | `forall a b \| a : Capture, b : Drop. a -> b -> a`, declared in the prelude |
 | `copy` | `forall a \| a : Copy. a -> a` |
 | `drop` | `forall a \| a : Drop. a -> ()` |
 | `new_array` | `forall a. (USize, () -> a) -> Array a`, calling the function once per element |

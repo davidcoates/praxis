@@ -6,22 +6,22 @@ module Eval
   ) where
 
 import           Common
-import qualified Data.Map.Strict   as Map
+import qualified Data.Map.Strict    as Map
 import           Eval.State
-import           Eval.Value        (Value, integerToValue, valueToInteger)
-import qualified Eval.Value        as Value
+import           Eval.Value         (Value, integerToValue, valueToInteger)
+import qualified Eval.Value         as Value
 import           Introspect
 import           Lower.Monomorphize (specializedCon)
 import           Praxis
 import           Term
 
 
-import           Control.Monad     (replicateM)
-import           Control.Monad.Fix (mfix)
-import           Data.Char         (isAscii, isDigit, isSpace)
-import           Data.List         (dropWhileEnd)
-import           Data.Maybe        (mapMaybe)
-import           System.IO         (isEOF)
+import           Control.Monad      (replicateM)
+import           Control.Monad.Fix  (mfix)
+import           Data.Char          (isAscii, isDigit, isSpace)
+import           Data.List          (dropWhileEnd)
+import           Data.Maybe         (mapMaybe)
+import           System.IO          (isEOF)
 
 
 type family Evaluation a where

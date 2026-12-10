@@ -10,9 +10,9 @@ import           Codegen.IR
 import           Codegen.Layout
 import           Common
 import           Lower.Monomorphize (specializedCon)
-import           Term            hiding (Op)
+import           Term               hiding (Op)
 
-import           Prelude         hiding (null)
+import           Prelude            hiding (null)
 
 
 -- | The known function implementing an inbuilt at the given function type.

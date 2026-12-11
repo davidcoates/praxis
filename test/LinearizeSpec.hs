@@ -210,9 +210,7 @@ g (b, x, k) = if b then k x else ()
     it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 type check error: unable to satisfy: a : Drop
   | primary cause: variable x is not consumed in every branch at <program>:3:15
-  | secondary causes:
-  | - function g with signature forall a. (Bool, a, a -> ()) -> () at <program>:2:1
-  | - application k x at <program>:3:25
+  | secondary cause: function g with signature forall a. (Bool, a, a -> ()) -> () at <program>:2:1
 |]
 
 
@@ -240,9 +238,7 @@ g (b, x, k) = switch
     it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 type check error: unable to satisfy: a : Drop
   | primary cause: variable x is not consumed in every branch at <program>:3:15
-  | secondary causes:
-  | - function g with signature forall a. (Bool, a, a -> Bool) -> () at <program>:2:1
-  | - application k x at <program>:5:3
+  | secondary cause: function g with signature forall a. (Bool, a, a -> Bool) -> () at <program>:2:1
 |]
 
 

@@ -64,7 +64,7 @@ gone = consume xs
 
     it "does not type check" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
 type check error: unable to satisfy: @ ~ &'static
-  | derived from: List I32 -> ( ) ~ &'static List I32 -> ( )
+  | derived from: &'static List I32 <: List I32
   | primary cause: application consume xs at <program>:18:8
   | secondary cause: application Cons (1, Cons (2, Nil ())) at <program>:16:6
 |]

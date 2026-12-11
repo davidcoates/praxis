@@ -28,6 +28,18 @@ view : forall ?v a b . ?v ( a , b ) -> ( ?v b , ?v a ) = \ ( [?v a] x , [?v b] y
 |]
 
 
+  describe "reference pattern match (pair decomposition)" $ do
+
+    let program = [r|
+first : forall &r. (&r String, I32) -> &r String
+first (s, _) = s
+|]
+
+    it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
+first : forall &r . ( &r String , I32 ) -> &r String = \ ( [&r String] s , [I32] hole ) -> [&r String] s
+|]
+
+
   describe "boxed references" $ do
 
     let program = trim [r|
@@ -58,10 +70,10 @@ box = [&'l0 String -> Box &'l0 String] Box [&'l0 String] "x"
       it "does not type check" $ do
         runPretty (check ProgramT "<program>" program >> check ExpT "<expression>" "let xs = Cons (1, Cons (2, Cons (3, Nil ()))) in Box xs") `shouldReturn` trim [r|
 type check error: unable to satisfy: ref @
-  | derived from: List I32 ~ List I32
-  | primary cause: binding xs = Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:1:5
+  | derived from: List I32 <: List I32
+  | primary cause: application Box xs at <expression>:1:50
   | secondary causes:
-  | - application Box xs at <expression>:1:50
+  | - binding xs = Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:1:5
   | - application Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:1:10
 |]
 
@@ -139,14 +151,21 @@ do
   let xs = Cons (1, Cons (2, Cons (3, Nil ())))
   let ys = Cons (4, Cons (5, Cons (6, Nil ())))
   &xs ++ ys
-|] `shouldReturn` "type check error: unable to satisfy: @ ~ &'l0\n  | derived from: &'l0 List I32 ~ List I32\n  | primary cause: binding ys = Cons (4, Cons (5, Cons (6, Nil ()))) at <expression>:4:7\n  | secondary causes:\n  | - application &xs ++ ys at <expression>:5:3\n  | - application Cons (4, Cons (5, Cons (6, Nil ()))) at <expression>:4:12\n  | - binding xs = Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:3:7\n  | - application Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:3:12"
+|] `shouldReturn` "type check error: unable to satisfy: @ ~ { &'l0 , ?^v12 }\n  | derived from: ( &'l0 List I32 , List I32 ) <: ( { &'l0 , ?^v12 } List I32 , { &'l0 , ?^v12 } List I32 )\n  | primary cause: application &xs ++ ys at <expression>:5:3\n  | secondary causes:\n  | - binding xs = Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:3:7\n  | - application Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:3:12\n  | - binding ys = Cons (4, Cons (5, Cons (6, Nil ()))) at <expression>:4:7\n  | - application Cons (4, Cons (5, Cons (6, Nil ()))) at <expression>:4:12"
 
       runEvaluate program [r|
 do
   let xs = Cons (1, Cons (2, Cons (3, Nil ())))
   let ys = Cons (4, Cons (5, Cons (6, Nil ())))
   xs ++ &ys
-|] `shouldReturn` "type check error: unable to satisfy: @ ~ &'l0\n  | derived from: ( List I32 , List I32 ) -> List I32 ~ ( List I32 , &'l0 List I32 ) -> List I32\n  | primary cause: application xs ++ &ys at <expression>:5:3\n  | secondary causes:\n  | - binding xs = Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:3:7\n  | - application Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:3:12\n  | - binding ys = Cons (4, Cons (5, Cons (6, Nil ()))) at <expression>:4:7\n  | - application Cons (4, Cons (5, Cons (6, Nil ()))) at <expression>:4:12"
+|] `shouldReturn` "type check error: unable to satisfy: &'l0 <: @\n  | derived from: ( List I32 , &'l0 List I32 ) <: ( List I32 , List I32 )\n  | primary cause: application xs ++ &ys at <expression>:5:3\n  | secondary causes:\n  | - binding xs = Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:3:7\n  | - application Cons (1, Cons (2, Cons (3, Nil ()))) at <expression>:3:12\n  | - binding ys = Cons (4, Cons (5, Cons (6, Nil ()))) at <expression>:4:7\n  | - application Cons (4, Cons (5, Cons (6, Nil ()))) at <expression>:4:12"
+
+      runEvaluate program [r|
+do
+  let xs = Cons (1, Cons (2, Cons (3, Nil ())))
+  let ys = Cons (4, Cons (5, Cons (6, Nil ())))
+  &xs ++ &ys
+|] `shouldReturn` "Cons (1, Cons (2, Cons (3, Cons (4, Cons (5, Cons (6, Nil ()))))))"
 
 
   describe "read safety" $ do
@@ -172,6 +191,7 @@ type check error: unable to satisfy: 'l0 ∉ lifetimes ( I32 , &'l0 List I32 )
   | primary cause: read of x at <program>:5:5
   | secondary causes:
   | - application Cons (1, Cons (2, Cons (3, Nil ()))) at <program>:3:5
+  | - application Cons (2, Cons (3, Nil ())) at <program>:3:14
   | - integer literal 1 at <program>:3:11
   | - integer literal 1 at <program>:5:16
 |]

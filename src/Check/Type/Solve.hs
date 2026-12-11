@@ -20,6 +20,7 @@ import           Term
 import           Control.Monad       (foldM, join, (>=>))
 import qualified Data.Map.Strict     as Map
 import           Data.Maybe          (listToMaybe)
+import           Data.Monoid         (Any (..))
 import           Data.Set            (Set)
 import qualified Data.Set            as Set
 
@@ -112,7 +113,21 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
       isUni (_ :< TypeUni _ _) = True
       isUni _                  = False
       coverable known unis = Set.null known || not (Set.null unis)
-    return $ if coverable (known1 `Set.difference` known2) unis2 && coverable (known2 `Set.difference` known1) unis1 then skip else contradiction
+      -- When nothing else constrains the unknowns, choose the fewest members: they cover what is missing and no more.
+      minimal unis known other
+        | not (known `Set.isSubsetOf` other) = Nothing
+        | otherwise = case [ n | (_ :< TypeUni View n) <- Set.toList unis ] of
+            ns | length ns /= Set.size unis -> Nothing
+            ns | Set.null missing -> Just [ (n, TypeIdentityOp) | n <- ns ]
+            [n] -> Just [ (n, view value (contractTypeOps missing)) ]
+            _ -> Nothing
+        where missing = other `Set.difference` known
+    if not (coverable (known1 `Set.difference` known2) unis2 && coverable (known2 `Set.difference` known1) unis1)
+      then return contradiction
+      else case (disambiguate, Set.null unis1, Set.null unis2) of
+        (True, True, False) | Just ops <- minimal unis2 known2 known1 -> solved (are ops)
+        (True, False, True) | Just ops <- minimal unis1 known1 known2 -> solved (are ops)
+        _ -> return skip
 
   TypeIsEqIfAffine op1 op2 ty -> do
     affine <- isAffine ty
@@ -121,27 +136,57 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
       Unknown -> return skip
       _       -> return $ subgoals [ Subgoal (a :< TypeIsEq op1 op2) ]
 
+  TypeIsSub ty1 ty2 | rigid ty1 || rigid ty2 -> return $ subgoals [ Subgoal (a :< TypeIsEq ty1 ty2) ]
+    where
+      -- Only a type operator can widen, so a type without one is a subtype of itself alone.
+      rigid ty = Set.null (typeUnis (const True) ty) && not (getAny (extract (embedMonoid isOp) ty))
+      isOp :: Typed Type -> Any
+      isOp ty = Any (isTypeOp ty)
+
   TypeIsSub ty1' ty2'@(_ :< TypeApplyOp _ _) -> do
     let
       (op1, ty1) = splitTypeOp ty1'
       (op2, ty2) = splitTypeOp ty2'
     case (view value ty1, view value ty2) of
-      (TypeUni Plain _, _) -> return skip
-      (_, TypeUni Plain _) -> return skip
+      (TypeUni Plain _, _) | not disambiguate -> return skip
+      (_, TypeUni Plain _) | not disambiguate -> return skip
       _                    -> return $ subgoals [ Subgoal (a :< TypeIsEq ty1 ty2), Subgoal (a :< TypeIsSubIfAffine op1 op2 ty1) ]
 
-  TypeIsSub _ (_ :< TypeUni Plain _) -> return skip
+  TypeIsSub ty1 ty2@(_ :< TypeUni Plain _)
+    | disambiguate -> return $ subgoals [ Subgoal (a :< TypeIsEq ty1 ty2) ]
+    | otherwise    -> return skip
+
+  TypeIsSub (_ :< TypePair ty1 ty2) (_ :< TypePair ty3 ty4) -> return $ subgoals [ Subgoal (a :< TypeIsSub ty1 ty3), Subgoal (a :< TypeIsSub ty2 ty4) ]
+
+  TypeIsSub op1 op2
+    | isTypeOp op1, isRef op1 == Yes
+    , [_ :< TypeUni _ n] <- filter isUni (Set.toList (expandTypeOps op2))
+    , missing <- expandTypeOps op1 `Set.difference` expandTypeOps op2
+    , not (Set.null missing) -> do
+      -- The union of the lower bounds is not known yet, so leave a fresh unknown for the bounds still to come.
+      tail <- lift (freshTypeUni View)
+      solved (n `is` view value (contractTypeOps (Set.insert tail missing)))
+    where
+      isUni (_ :< TypeUni _ _) = True
+      isUni _                  = False
 
   TypeIsSub op1 op2 | isTypeOp op1 -> do
     let ops1 = expandTypeOps op1
         ops2 = expandTypeOps op2
+        lowerViewUnis = [ n | (_ :< TypeUni View n) <- Set.toList ops1 ]
+        -- A guess does not discharge the constraint, which is checked again under it.
+        guessIdentity = solvedWithSubgoals (are [ (n, TypeIdentityOp) | n <- lowerViewUnis ]) [ Subgoal (a :< TypeIsSub op1 op2) ]
     -- Widening a value or a view would give a reference that no read created.
-    return $ if ops1 == ops2 then tautology
-      else if not (ops1 `Set.isSubsetOf` ops2) then skip
+    if ops1 == ops2 then return tautology
       else case isRef op1 of
-        Yes     -> tautology
-        Unknown -> skip
-        _       -> contradiction
+        Yes | ops1 `Set.isSubsetOf` ops2                -> return tautology
+            | disambiguate, not (null lowerViewUnis) -> guessIdentity
+            | Set.null (typeUnis (const True) op1), Set.null (typeUnis (const True) op2) -> return contradiction
+            | otherwise                                -> return skip
+        Unknown | disambiguate, isRef op2 == Yes -> return $ subgoals [ Subgoal (a :< TypeIsEq op1 op2) ]
+                | disambiguate                   -> guessIdentity
+                | otherwise                      -> return skip
+        _ -> return $ subgoals [ Subgoal (a :< TypeIsEq op1 op2) ]
 
   TypeIsSub ty1 ty2 -> return $ subgoals [ Subgoal (a :< TypeIsEq ty1 ty2) ]
 
@@ -370,7 +415,9 @@ tryDefault term = do
       return (name, view value ref)
 
     defaultView name = do
-      lift $ warnAt (sourceOf name) $ "underdetermined view " <> pretty name <> ", defaulting to " <> pretty (unsourced TypeIdentityOp :: Typed Type)
+      -- Defaulting a view unknown to @ chooses between a value and a reference, unless it only occurs in sets that hold a reference.
+      when (Map.lookup name (occurrences viewUni) /= Map.lookup name (occurrences refSetMember)) $
+        lift $ warnAt (sourceOf name) $ "underdetermined view " <> pretty name <> ", defaulting to " <> pretty (unsourced TypeIdentityOp :: Typed Type)
       return (name, TypeIdentityOp)
 
   defaultViews <- traverse defaultView (Set.toList (typeUnis (== View) term))
@@ -387,6 +434,17 @@ tryDefault term = do
       normalize (sub resolve term)
 
   where
+    occurrences :: (Typed Type -> [Name]) -> Map.Map Name Int
+    occurrences f = Map.fromListWith (+) [ (n, 1) | n <- extract (embedMonoid f) term ]
+
+    viewUni :: Typed Type -> [Name]
+    viewUni (_ :< TypeUni View n) = [n]
+    viewUni _                     = []
+
+    refSetMember :: Typed Type -> [Name]
+    refSetMember op@(_ :< TypeSetOp ops) | isRef op == Yes = concatMap viewUni (Set.toList ops)
+    refSetMember _ = []
+
     sourceOf :: Name -> Maybe Source
     sourceOf name = join $ listToMaybe [ src | (src, ty) <- typed, name `Set.member` typeUnis (const True) ty ]
 

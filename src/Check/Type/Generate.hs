@@ -351,9 +351,12 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
 
   Apply exp1 exp2 -> do
     retTy <- lift $ freshTypeUni Plain
+    argTy <- lift $ freshTypeUni Plain
     exp1 <- generateExp exp1
     exp2 <- generateExp exp2
-    require $ (src, TypeReasonApply ((src, retTy) :< Apply exp1 exp2)) :< Requirement (unsourced (TypeIsEq (view annotation exp1) (unsourced (TypeFn (view annotation exp2) retTy))))
+    let reason = TypeReasonApply ((src, retTy) :< Apply exp1 exp2)
+    require $ (src, reason) :< Requirement (unsourced (TypeIsEq (view annotation exp1) (unsourced (TypeFn argTy retTy))))
+    require $ (src, reason) :< Requirement (unsourced (TypeIsSub (view annotation exp2) argTy))
     return (retTy :< Apply exp1 exp2)
 
   Case exp alts -> do

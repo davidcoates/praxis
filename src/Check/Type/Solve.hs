@@ -4,6 +4,7 @@ module Check.Type.Solve
   ( assuming
   , run
   , normalize
+  , staticRef
   ) where
 
 import           Check.Solve
@@ -192,8 +193,15 @@ reduce disambiguate (a :< constraint) = assertNormalized (a :< constraint) >> ca
 
   TypeIsSubIfAffine op1 op2 ty -> do
     affine <- isAffine ty
+    let views = Set.toList (extract (embedMonoid appliedView) ty)
+        appliedView :: Typed Type -> Set Name
+        appliedView (_ :< TypeApplyOp (_ :< TypeUni View n) _) = Set.singleton n
+        appliedView _                                          = Set.empty
     case affine of
       No      -> return tautology
+      -- A value never widens to a reference, so ty must be Copy, which it is if each view applied in it is a reference.
+      Unknown | disambiguate, isRef op1 == No, isRef op2 == Yes, not (null views)
+              -> solvedWithSubgoals (are [ (n, view value staticRef) | n <- views ]) [ Subgoal (a :< TypeIsSubIfAffine op1 op2 ty) ]
       Unknown -> return skip
       _       -> return $ subgoals [ Subgoal (a :< TypeIsSub op1 op2) ]
 
@@ -320,6 +328,10 @@ splitTypeOp :: Typed Type -> (Typed Type, Typed Type)
 splitTypeOp ty = case view value ty of
   TypeApplyOp op ty -> (op, ty)
   _                 -> (unsourced TypeIdentityOp, ty)
+
+-- | The lifetime that never ends, of globals and string literals.
+staticRef :: Typed Type
+staticRef = unsourced (TypeRef (mkName "'static"))
 
 expandTypeOps :: Typed Type -> Set (Typed Type)
 expandTypeOps op = case view value op of

@@ -4,7 +4,7 @@ module Check.Type.Generate
 
 import           Check.State
 import           Check.Type.Instance (isInstance)
-import           Check.Type.Solve    (assuming, normalize)
+import           Check.Type.Solve    (assuming, normalize, staticRef)
 import           Check.Type.State
 import           Common
 import           Inbuilts            (capture, clone, copy, drop, integral)
@@ -335,10 +335,6 @@ generateDeclTerm' forwardTy (a@(src, _) :< decl) = ((src, ()) :<) <$> case decl 
               return $ DeclTermVar rename sig exp
 
 
--- | The lifetime of globals, which never ends.
-staticRef :: Typed Type
-staticRef = unsourced (TypeRef (mkName "'static"))
-
 generateInteger :: Maybe Source -> Integer -> TypeM (Typed Type)
 generateInteger src n = do
   ty <- lift $ freshTypeUni Value
@@ -403,9 +399,8 @@ generateExp (a@(src, _) :< exp) = (\(ty :< exp) -> (src, ty) :< exp) <$> case ex
       -> return (unsourced (TypeCon (mkName "Bool")))
     Char _
       -> return (unsourced (TypeCon (mkName "Char")))
-    String _ -> do
-      op <- lift $ freshTypeUni View
-      return (unsourced (TypeApplyOp op (unsourced (TypeCon (mkName "String")))))
+    String _
+      -> return (unsourced (TypeApplyOp staticRef (unsourced (TypeCon (mkName "String")))))
 
   Read name exp -> do
     (rename, refName, refType) <- readVar src name

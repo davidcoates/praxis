@@ -265,7 +265,7 @@ f : forall a b | a : Copy, b : Drop. (a, b) -> (a, a)
 - Matching through a reference gives references to the parts. Matching a value through a view gives views of the parts.
 - **Globals** (top-level values) are immutable and never consumed: every use is a read with the lifetime `'static`.
 - **Functions** capture only `Capture` values: no references, and no values that are not `Copy`.
-- A string literal is a `?v String`, so it can be used as a reference or as an owned string.
+- A string literal is a `&'static String`.
 
 ## Integers
 

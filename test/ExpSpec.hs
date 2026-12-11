@@ -41,7 +41,7 @@ x = ( 1 , True , "abc" )
 |]
 
     it "type checks" $ runPretty (check ProgramT "<program>" program) `shouldReturn` trim [r|
-x = ( [I32] 1 , [Bool] True , [String] "abc" )
+x = ( [I32] 1 , [Bool] True , [&'static String] "abc" )
 |]
 
 

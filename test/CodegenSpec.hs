@@ -374,12 +374,12 @@ head = cases
 
 main : () -> ()
 main () = do
-  let ss = Cons ("s" : String, Nil ())
+  let ss = Cons (get_str (), Nil ())
   read ss in case head ss of
     Some s  -> put_str_ln s
     None    -> ()
   drop ss
-|] "" "s\n"
+|] "s" "s\n"
 
 
   program clang "globals" [r|
@@ -449,11 +449,9 @@ main () = do
   program clang "strings and IO" [r|
 main : () -> ()
 main () = do
-  let s = "héllo" : String
-  put_str_ln &s
-  print &s
-  let t = "tab\there\v\f\b\01\u{7f}\"'" : String
-  print &t
+  put_str_ln "héllo"
+  print "héllo"
+  print "tab\there\v\f\b\01\u{7f}\"'"
   print ('\n', 'é', '\u{1F600}')
   put_str "no newline"
   put_str_ln ""
@@ -463,8 +461,6 @@ main () = do
   let rest = get_str ()
   put_str &rest
   print &rest
-  drop s
-  drop t
   drop rest
 |] "21\n18446744073709551615\nrest of input\n" "héllo\n\"héllo\"\n\"tab\\there\\v\\f\\b\\01\\u{7f}\\\"'\"\n('\\n', ('é', '😀'))\nno newline\n42\n18446744073709551615\nrest of input\n\"rest of input\\n\"\n"
 

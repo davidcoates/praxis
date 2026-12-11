@@ -61,7 +61,7 @@ box = Box "x"
 datatype unboxed Box &v !a = [forall &v !a . &v !a -> Box &v !a] Box &v !a
 rec
   datatype boxed List a = [forall a . ( ) -> List a] Nil ( ) | [forall a . ( a , List a ) -> List a] Cons ( a , List a )
-box = [&'l0 String -> Box &'l0 String] Box [&'l0 String] "x"
+box = [&'static String -> Box &'static String] Box [&'static String] "x"
 |]
 
     -- TODO should also try with ? instead of &
@@ -86,7 +86,7 @@ do
   read xs in do
     Box xs
     () -- Note, Box xs can't escape the read
-|]) `shouldReturn` "[( )] let [List I32] xs = [( I32 , List I32 ) -> List I32] Cons ( [I32] 1 , [( I32 , List I32 ) -> List I32] Cons ( [I32] 2 , [( I32 , List I32 ) -> List I32] Cons ( [I32] 3 , [( ) -> List I32] Nil [( )] ( ) ) ) ) in read xs in [( )] [&'l1 List I32 -> Box &'l1 ( List I32 )] Box [&'l1 List I32] xs seq [( )] ( )"
+|]) `shouldReturn` "[( )] let [List I32] xs = [( I32 , List I32 ) -> List I32] Cons ( [I32] 1 , [( I32 , List I32 ) -> List I32] Cons ( [I32] 2 , [( I32 , List I32 ) -> List I32] Cons ( [I32] 3 , [( ) -> List I32] Nil [( )] ( ) ) ) ) in read xs in [( )] [&'l0 List I32 -> Box &'l0 ( List I32 )] Box [&'l0 List I32] xs seq [( )] ( )"
 
 
   describe "one view for several arguments" $ do
